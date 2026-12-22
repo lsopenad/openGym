@@ -9,6 +9,7 @@ import { MUSCLE_NAME } from '../lib/muscles.ts'
 import { activeProfile, exAvailable } from '../lib/equipment.js'
 import { NotHereButton } from '../components/MachinePicker.jsx'
 import { bestWeightFor } from '../lib/history.ts'
+import { gymSplitView } from '../lib/gym-split.js'
 import { fmtNum, exCount, exerciseNameText, capFirst } from '../lib/format.ts'
 import { t, tn, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
 import { said } from '../lib/a11y-name.js'
@@ -82,7 +83,7 @@ export default function Library() {
     ? similarExercises(allExercises(S).filter(e => (!bp || e.bp === bp) && (!profile || showAll || exAvailable(S, e))), q, f, f.length ? 12 : 30)
     : []
   const row = e => {
-    const best = bestWeightFor(S, e.id)
+    const best = bestWeightFor(gymSplitView(S, e.id), e.id)
     // The row is not a button: its name is, stretched over the row (.tap-main), with Add to my plan
     // a sibling above it (card dismiss pass), so neither tap can land on the other.
     return <div key={e.id} className="item tap-host">

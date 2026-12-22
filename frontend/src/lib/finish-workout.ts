@@ -6,7 +6,7 @@ import { hasCompletedWork, isSideSet, isWarmupRow } from './workout-model.ts'
 import { beatsWeight, betterWeight } from './exercises.ts'
 import { is1RMRecord } from './onerm.ts'
 import { entryDbLoad } from './dumbbells.ts'
-import { cleanBrand } from './gym-split.js'
+import { cleanBrand, recordView } from './gym-split.js'
 import type { Entry, Millis, SetRow, State, Workout } from '../types/model.ts'
 import type { OneRmRecord } from '../types/training.ts'
 import type { DoneEntry, FinishActive, FinishEntry } from '../types/library.ts'
@@ -116,14 +116,19 @@ export const isWeightPr = (H: State, exId: string, w: unknown, as: string = 'as'
 
 // `prs`: the exercises whose top load is a PR. `e1prs`: a heavier estimate without a heavier top
 // set (same weight, more reps), reported apart so it can't be read as a load PR.
-export function sessionPrs(H: State, entries: Entry[] | null | undefined, { formula }: { formula?: string } = {}): { prs: string[]; e1prs: ({ id: string } & OneRmRecord)[] } {
+// An exercise kept per gym is held against this gym's sessions (lib/gym-split.js recordView): the
+// running session's, or for a saved workout the one `at(entry)` says (entryContext). A first visit
+// sets none.
+export function sessionPrs(H: State, entries: Entry[] | null | undefined, { formula, at }: { formula?: string; at?: (entry: Entry) => unknown } = {}): { prs: string[]; e1prs: ({ id: string } & OneRmRecord)[] } {
   const prs: string[] = []
   const e1prs: ({ id: string } & OneRmRecord)[] = []
   ;(entries || []).forEach(e => {
     const loads = (e.sets || []).filter(s => s.done && !isWarmupRow(s)).map(s => s.w).filter((w): w is number => w! > 0)
     const mx = loads.length ? loads.reduce((a, b) => betterWeight(e.id, a, b)) : 0
-    if (isWeightPr(H, e.id, mx, entryDbLoad(e))) prs.push(e.id)
-    const rec = formula ? is1RMRecord(H, e.id, e, formula) : is1RMRecord(H, e.id, e)
+    const V = recordView(H, e.id, at?.(e)) as State | null
+    if (!V) return
+    if (isWeightPr(V, e.id, mx, entryDbLoad(e))) prs.push(e.id)
+    const rec = formula ? is1RMRecord(V, e.id, e, formula) : is1RMRecord(V, e.id, e)
     if (rec && !prs.includes(e.id)) e1prs.push({ id: e.id, ...rec })
   })
   return { prs, e1prs }

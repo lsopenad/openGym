@@ -21,6 +21,7 @@ import { metricRowsForEntry, workoutAt, bestWeightFor } from './history.ts'
 import { isAssisted, beatsWeight } from './exercises.ts'
 import { estimate1RM, oneRmRepsOf, best1RM, weightedEstimate, FORMULAS, DEFAULT_FORMULA, REP_CAP } from './onerm.ts'
 import { historyAs } from './dumbbells.ts'
+import { gymSplitView, entryContext } from './gym-split.js'
 import { t, tn } from './i18n.js'
 
 export const RECORD_KINDS = ['weight', 'reps', 'e1rm', 'volume']
@@ -172,11 +173,12 @@ export function entryRecords(entry, base, formula = DEFAULT_FORMULA) {
 /**
  * The same marks on a saved workout `w` (History, the day's workout): its entry held against the
  * workouts before it, never a later one, so an old record keeps its trophy after it was beaten.
+ * An exercise kept per gym is held against the ones at the gym `w` was done at.
  */
 export function savedEntryRecords(S, w, entry, { as = 'as', formula = DEFAULT_FORMULA } = {}) {
   const at = workoutAt(w)
   const before = (S?.workouts || []).filter(x => x && x !== w && (w?.id == null || x.id !== w.id) && workoutAt(x) < at)
-  return entryRecords(entry, recordBaseline(beforeView(S, before), entry.id, { as, formula }), formula)
+  return entryRecords(entry, recordBaseline(gymSplitView(beforeView(S, before), entry.id, entryContext(w, entry)), entry.id, { as, formula }), formula)
 }
 
 // One state object per "before" list would defeat the cache, so it is keyed on the workout list's

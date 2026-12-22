@@ -429,14 +429,21 @@ export function reRoundOpenSets(S: GymDoc | null | undefined): number {
 }
 
 /**
- * The gym a workout logged into the past is saved with, or null to name none: only when an exercise
- * in it is kept per gym, whose rows and "last time" were the active gym's. Without one, those
- * numbers would count at no gym. Logged over a workout that names its gym, it keeps that gym.
+ * The gym a workout logged into the past is saved with, or null to name none (loggedGym). Logged
+ * over a workout that names its gym, it keeps that gym.
  */
 export function pastGym(S: GymDoc): { id: unknown; name: string } | null {
   const a = S.active
-  if (!isMap(a) || !isMap(a.backfill) || !(a.entries || []).some(e => isGymSplit(S, e?.id))) return null
-  const { replaceId } = a.backfill
+  return isMap(a) && isMap(a.backfill) ? loggedGym(S, a.entries, a.backfill.replaceId) : null
+}
+
+/**
+ * The gym a workout that no session ran for is saved with: the active one, and only when an
+ * exercise in it is kept per gym, whose "last time" is that gym's. Without one, those numbers
+ * would count at no gym. `replaceId`: the workout it is logged over, whose gym it keeps.
+ */
+export function loggedGym(S: GymDoc, entries: ({ id?: string } | null | undefined)[] | null | undefined, replaceId: unknown = null): { id: unknown; name: string } | null {
+  if (!(entries || []).some(e => isGymSplit(S, e?.id))) return null
   const was = replaceId != null ? (list(S.workouts) as Bag[]).find(w => w?.id === replaceId)?.gym : null
   if (isMap(was) && was.id != null) return { id: was.id, name: String(was.name || '') }
   const g = activeGym(S)

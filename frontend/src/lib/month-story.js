@@ -13,6 +13,7 @@ import { isWarmupRow } from './workout-model.ts'
 import { isAssisted } from './exercises.ts'
 import { MUSCLES, MUSCLE_NAME, loadOfWorkouts, levelsOf } from './muscles.ts'
 import { sessionPrs } from './finish-workout.ts'
+import { entryContext } from './gym-split.js'
 import { comparisonFor } from './wrapped.js'
 import { volumeParts, hoursOf, comparisonLine, exName } from './wrapped-cards.js'
 import { weekKey, weekStartOf, fmtDur, fmtNum, MONTHS_LONG } from './format.ts'
@@ -64,7 +65,7 @@ function weeksOfMonth(ym, wkStart) {
 /** The records a workout set: its saved `prs`, or sessionPrs against the history before it. */
 function recordsOf(w, before, S) {
   if (Array.isArray(w.prs)) return w.prs.filter(id => typeof id === 'string')
-  return sessionPrs({ ...S, workouts: before }, w.entries || []).prs
+  return sessionPrs({ ...S, workouts: before }, w.entries || [], { at: e => entryContext(w, e) }).prs
 }
 
 /**

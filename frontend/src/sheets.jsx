@@ -69,7 +69,7 @@ import { sameMuscleFirst, swapMuscleOf } from './lib/similar-exercises.js'
 import { suggestedSubstitutes, relatedSubstitutes } from './lib/exercise-substitutes.js'
 import { backupSuggestions } from './lib/backup-suggestions.js'
 import { refusalsFor, markUsed } from './lib/session-targets.js'
-import { isGymSplit, brandAt, withExGym, currentGymId, cleanBrand, BRAND_MAX, placesOf, onlyPlace } from './lib/gym-split.js'
+import { isGymSplit, gymSplitView, brandAt, withExGym, currentGymId, cleanBrand, BRAND_MAX, placesOf, onlyPlace } from './lib/gym-split.js'
 import { exerciseMuscleSnapshot, loadOfWorkouts, rankOf, MUSCLES, MUSCLE_NAME, muscleWeightsOf, muscleGroupsOf, hasExplicitMuscleMetadata, inMuscleOrder, canonicalMuscle, MUSCLE_MODEL } from './lib/muscles.ts'
 import { mergeImport, importHasWeighIn, measurementImportPlan } from './lib/import-csv.js'
 import { addWeighIn, editWeighIn, removeWeighIn, restoreWeighIn, readingsOf, readingTime, allReadings, defaultTimeFor, cleanTime, timeOf, dailyModeOf, weighInSource, readingAt, DEFAULT_TIME } from './lib/weigh-ins.js'
@@ -1037,7 +1037,7 @@ function GymSplitRow({ ex }) {
       </div>}
     </div>
     <div className="small dim" style={{ marginBottom: 18 }}>
-      {on ? t('Same brand at another gym? It shares these numbers. Records and Stats still count every gym.')
+      {on ? t('Same brand at another gym? It shares these numbers, records too. Stats still count every gym.')
         : t('For machines and cables that feel different from gym to gym. Free weights rarely need it.')}
     </div>
   </>
@@ -1475,7 +1475,7 @@ export const barDefaultsSheet = () => ui().openSheet(close => <BarDefaultsSheet 
 // for a set you have not done — so the number is reachable before there is any history.
 function OneRM({ ex }) {
   const st = exView(useStore(s => s.S), ex.id)
-  const best = best1RM(st, ex.id)
+  const best = best1RM(gymSplitView(st, ex.id), ex.id)
   const [w, setW] = useState(best ? best.w : (st.exWeights[ex.id] || {}).w || 20)
   const [r, setR] = useState(best ? best.r : 5)
   const est = estimate1RM(w, r, formulaOf(st))
@@ -1592,7 +1592,7 @@ function ExerciseDetail({ ex, close }) {
   // The best and last time in the exercise's own weight unit (#657).
   const st = exView(useStore(s => s.S), ex.id)
   const last = lastEntryFor(st, ex.id)
-  const best = bestWeightFor(st, ex.id, currentDbLoad(st, ex.id))
+  const best = bestWeightFor(gymSplitView(st, ex.id), ex.id, currentDbLoad(st, ex.id))
   const nfcOK = useNfcSupported()
   // Merge into… is offered for your own exercise, or a catalogue one with something logged or
   // planned to move.
@@ -1709,7 +1709,7 @@ function ExerciseHistory({ exId }) {
   // session is this exercise's own, so it follows the same unit.
   const full = exView(useStore(s => s.S), exId)
   // An exercise kept per gym (#988) can show one gym or brand at a time, or all of them.
-  const places = useMemo(() => (isGymSplit(full, exId) ? placesOf(full, exId) : []), [full.workouts, full.exGym, exId])
+  const places = useMemo(() => (isGymSplit(full, exId) ? placesOf(full, exId) : []), [full.workouts, full.exGym, full.splitMachines, exId])
   const [place, setPlace] = useState('')
   const placeOn = places.some(p => p.key === place) ? place : ''
   const st = useMemo(() => onlyPlace(full, exId, placeOn), [full, exId, placeOn])
@@ -1755,7 +1755,7 @@ function ExerciseHistory({ exId }) {
   const recsOf = s => {
     if (!liveRecordsOn(st)) return []
     const wk = st.workouts.find(x => x.id != null && x.id === s.id)
-    return wk && s.mode === 'reps' ? savedEntryRecords(st, wk, { id: exId, sets: s.sets }, { as: currentDbLoad(st, exId), formula }) : []
+    return wk && s.mode === 'reps' ? savedEntryRecords(st, wk, { id: exId, sets: s.sets, brand: wk.entries.find(e => e.id === exId)?.brand }, { as: currentDbLoad(st, exId), formula }) : []
   }
   const tail = s => [
     s.volume > 0 && t('Volume') + ' ' + fmtVol(s.volume, st.unit),
@@ -2518,7 +2518,7 @@ function ProgressionFields({ ex, mode, c, setC, routine, unit, perSide, bw, fall
   // in the unit this sheet shows, on the step's grid.
   const tmFromBest = (() => {
     if (!tmRule || Number(c.tm) > 0) return null
-    const best = best1RM(live, ex.id)?.est
+    const best = best1RM(gymSplitView(live, ex.id), ex.id)?.est
     if (!(best > 0)) return null
     const shown = Number(viewTarget(live, ex.id, { weight: best }).weight) || 0
     const ideal = shown * TM_FACTOR
@@ -2870,11 +2870,11 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, close, routine, i
   // (the plan's, or 90 % of the best e1RM), so the Sets and Reps steppers would edit nothing and
   // give way to the line that says so (QA 1.4.7). Without either the first session is a baseline
   // at the plan's numbers, and they stay. Accumulation climbs the plan's sets and rep range.
-  const cycleSets = mode === 'reps' && activePolicy === 'wendler' && (Number(c.tm) > 0 || best1RM(st, ex.id)?.est > 0)
+  const cycleSets = mode === 'reps' && activePolicy === 'wendler' && (Number(c.tm) > 0 || best1RM(gymSplitView(st, ex.id), ex.id)?.est > 0)
   // Either training-max rule works every weight out of its TM once it has one, so the Weight
   // stepper would edit a number nothing reads (QA 1.4.7). Without a TM the first session is a
   // baseline at the plan's weight, and it stays. The saved weight is left as it was either way.
-  const tmLoads = mode === 'reps' && isTmPolicy(activePolicy) && (Number(c.tm) > 0 || best1RM(st, ex.id)?.est > 0)
+  const tmLoads = mode === 'reps' && isTmPolicy(activePolicy) && (Number(c.tm) > 0 || best1RM(gymSplitView(st, ex.id), ex.id)?.est > 0)
   // Keep whatever the other mode already had (sets, weight) and fill only what is missing.
   const setMode = m => setC(x => {
     // Intervals and sets count different things: crossing into or out of cardio starts from the
@@ -3899,7 +3899,7 @@ function WorkoutDateEdit({ w, onDone, close }) {
     // It keeps its length, so the end it would have is what has to be in the past.
     if (endsInFuture(date, time, durationMinOf(w))) { toast(t('That’s still in the future. Try an earlier start.')); return }
     update(s => {
-      const next = moveWorkout(s.workouts, w, date, time)
+      const next = moveWorkout(s.workouts, w, date, time, undefined, undefined, s)
       if (next) s.workouts = next
     })
     close()
@@ -5267,7 +5267,7 @@ function doFinishWorkout({ end: endAt, auto, kcal } = {}) {
       stampWorkout(w)
       const replaced = A.backfill.replaceId ? s.workouts.find(x => x.id === A.backfill.replaceId) : null
       const touched = [...new Set([...(replaced?.entries || []), ...w.entries].map(e => e?.id).filter(id => id != null))]
-      s.workouts = rebuildPrHistory(completeBackfill(s.workouts, A, w), touched, w)
+      s.workouts = rebuildPrHistory(completeBackfill(s.workouts, A, w), touched, w, s)
       shown = s.workouts.find(x => x === w || (w.id != null && x.id === w.id)) || w
       prs.push(...[...(shown.prs || [])])
     } else {

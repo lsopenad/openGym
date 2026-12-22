@@ -12,7 +12,8 @@ import { bestWeightForEntry } from './history.ts'
 import { beatsWeight } from './exercises.ts'
 import { stampWorkout } from './sync-merge.ts'
 import { deviceZone } from './finish-workout.ts'
-import type { ISODate, Millis, Workout } from '../types/model.ts'
+import { isGymSplit, entryContext, matchesContext } from './gym-split.js'
+import type { Entry, ISODate, Millis, Workout } from '../types/model.ts'
 
 /** What tells two copies of a workout apart: its id, or a legacy record's day and start. */
 type WorkoutKeyed = { id?: string | null; d?: ISODate; start?: Millis } | null | undefined
@@ -62,10 +63,23 @@ export function retimeWorkout(w: Workout, iso: ISODate, time?: string): Workout 
 // correction; handing out new ones is an invention.
 //
 // Only `exerciseIds` are reconsidered — every other badge in history is left exactly as it was.
-export function rebuildPrHistory(workouts: Workout[], exerciseIds: Iterable<string> | null | undefined, moved: object | null = null): Workout[] {
+//
+// `S` says which exercises are kept per gym (lib/gym-split.js): there a session is held against the
+// earlier ones at its own gym, and a first visit there leads nothing (recordView).
+export function rebuildPrHistory(workouts: Workout[], exerciseIds: Iterable<string> | null | undefined, moved: object | null = null, S: object | null = null): Workout[] {
   const ids = new Set(exerciseIds || [])
   if (!ids.size) return workouts
   const best = new Map()
+  const perGym = new Map([...ids].filter(id => isGymSplit(S, id)).map(id => [id, [] as { ctx: ReturnType<typeof entryContext>; top: number }[]]))
+  const leadsHere = (w: Workout, e: Entry, top: number): boolean => {
+    const before = perGym.get(e.id)!
+    const ctx = entryContext(w, e)
+    let here = before.filter(p => matchesContext(p.ctx, ctx))
+    if (!here.length) here = before.filter(p => p.ctx.gym == null && !p.ctx.brand)
+    const firstVisit = before.length > 0 && !here.length
+    before.push({ ctx, top })
+    return top > 0 && !firstVisit && here.every(p => beatsWeight(e.id, top, p.top))
+  }
   return workouts.map(w => {
     const had = w.prs || []
     const kept = []
@@ -78,7 +92,7 @@ export function rebuildPrHistory(workouts: Workout[], exerciseIds: Iterable<stri
       // written, so a session that cannot gain one still raises the bar for the next. "Leads"
       // is the finish sheet's own test (beatsWeight): on an assistance machine the record is the
       // least help, so there a lighter load leads (issue #232).
-      const leads = beatsWeight(e.id, top, best.get(e.id) || 0)
+      const leads = perGym.has(e.id) ? leadsHere(w, e, top) : beatsWeight(e.id, top, best.get(e.id) || 0)
       if (leads) best.set(e.id, top)
       if (leads && (w === moved || had.includes(e.id))) kept.push(e.id)
     }
@@ -96,7 +110,7 @@ export function rebuildPrHistory(workouts: Workout[], exerciseIds: Iterable<stri
 // The moved workout carries the time of the move (stampWorkout): a conflict with a copy that
 // still holds it where it was keeps the version edited last, not whichever copy is newer as a
 // whole — a phone that logged a weigh-in since would otherwise put it back.
-export function moveWorkout(workouts: Workout[] | null | undefined, ref: WorkoutKeyed, iso: ISODate, time?: string, now: Millis = Date.now(), zone: string | null = deviceZone()): Workout[] | null {
+export function moveWorkout(workouts: Workout[] | null | undefined, ref: WorkoutKeyed, iso: ISODate, time?: string, now: Millis = Date.now(), zone: string | null = deviceZone(), S: object | null = null): Workout[] | null {
   const list = Array.isArray(workouts) ? workouts : []
   const current = list.find(w => sameWorkout(w, ref))
   if (!current) return null
@@ -105,7 +119,7 @@ export function moveWorkout(workouts: Workout[] | null | undefined, ref: Workout
   const { tz: _old, ...retimed } = retimeWorkout(current, iso, time)
   const moved = stampWorkout({ ...retimed, ...(zone ? { tz: zone } : {}) }, now)
   const filed = insertChronological(list.filter(w => w !== current), moved)
-  return rebuildPrHistory(filed, (current.entries || []).map(e => e.id), moved)
+  return rebuildPrHistory(filed, (current.entries || []).map(e => e.id), moved, S)
 }
 
 // The longest a session can be said to have run: a day. Past that it is a typo (99999 read as

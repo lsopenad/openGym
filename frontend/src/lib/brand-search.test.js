@@ -42,3 +42,15 @@ describe('search by machine brand (#1082)', () => {
     expect(searchWithBrands(list, { exGym: {} }, 'leg press')).toEqual(searchExercises(list, 'leg press'))
   })
 })
+
+describe('with every machine and cable kept per gym (S.splitMachines)', () => {
+  const gyms = { equipProfiles: [{ id: 'g1', name: 'A' }, { id: 'g2', name: 'B' }], activeEquipId: 'g1' }
+  it('reads brands from exercises with no switch of their own, and follows the setting', () => {
+    const exGym = { [ROW.id]: { brands: { g1: 'Technogym' } } }
+    const st = { ...gyms, exGym, workouts: S.workouts }
+    expect(names('techno', st)).toEqual([])
+    expect(names('techno', { ...st, splitMachines: true })).toEqual([ROW.n])
+    expect(names('life fitness', { ...st, splitMachines: true })).toEqual([CURL.n, ROW.n])
+    expect(names('techno', st)).toEqual([])
+  })
+})

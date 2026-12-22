@@ -33,6 +33,7 @@ import { isoOf, todayISO, uid, weekKey, weekStartOf } from './format.ts'
 import { queueOf } from './queue.ts'
 import { REST, saveRotation, startPass, stopPass, chooseFixedWeek } from './rotation.js'
 import { best1RM } from './onerm.ts'
+import { gymSplitView } from './gym-split.js'
 import { t } from './i18n-core.ts'
 
 export const MAX_WEEKS = 16
@@ -342,7 +343,8 @@ const round1 = v => Math.round(v * 10) / 10
  * of `step`, never under the bar (`floor`). Null without an estimate to take it from.
  */
 export function pctWeight(S, exId, pct, { step = 2.5, owned = null, floor = 0, as } = {}) {
-  const best = best1RM(S, exId, undefined, as)
+  // An exercise kept per gym: this gym's estimate, and none on a first visit (lib/gym-split.js).
+  const best = best1RM(gymSplitView(S, exId), exId, undefined, as)
   if (!(best?.est > 0) || !(pct > 0)) return null
   const ideal = best.est * pct / 100
   let w

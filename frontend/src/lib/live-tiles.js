@@ -19,6 +19,7 @@ import { speedUnitOf, fmtSpeed } from './speed.js'
 import { distUnitOf, fmtDist } from './distance.js'
 import { hasIncline, hasLevel } from './incline.js'
 import { activeGym, gymLabel, gymsOf } from './gym-inventory.ts'
+import { gymSplitView } from './gym-split.js'
 import { sanitizeHr } from './heart-rate.js'
 import { activeKcal, bodyKgFor } from './active-energy.js'
 import { plannedType } from './health-connect.js'
@@ -125,7 +126,7 @@ export function recordLine (S, e, s) {
   const cfg = { ...(e.target || {}), id: e.id }
   if (modeOf(cfg) !== 'reps') return ''
   const f = formulaOf(S)
-  const base = recordBaseline(sessionHistory(S), e.id, { as: entryDbLoad(e), formula: f })
+  const base = recordBaseline(gymSplitView(sessionHistory(S), e.id), e.id, { as: entryDbLoad(e), formula: f })
   const row = s.sides ? (!s.sides.L?.done ? s.sides.L : s.sides.R) : s
   return recordHintText(recordHint({ w: row?.w, r: row?.r }, base, f)) || ''
 }

@@ -13,7 +13,7 @@ import { speedUnitOf } from '../lib/speed.js'
 import { formulaOf, FORMULA_NAMES } from '../lib/onerm.ts'
 import { copyText } from '../lib/clipboard.js'
 import { useUI } from '../store/useUI.js'
-import { activeGym, gymLabel, switchGym } from '../lib/gym-inventory.ts'
+import { activeGym, gymLabel, gymsOf, switchGym } from '../lib/gym-inventory.ts'
 import { switchToGym } from '../lib/gym-auto.js'
 import { startTour, TUTORIALS, TUTORIAL_COPY, tutorialDone } from '../lib/tour.js'
 import { ACCENTS, ACCENT_NAMES, todayISO, localTZ, weekStartOf, MONDAY, SUNDAY, SATURDAY, fmtPlate } from '../lib/format.ts'
@@ -486,7 +486,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     user, mobile: MOBILE, offline, android, ios: MOBILE && ios, appIcons: MOBILE && !!platformNow(), demo: DEMO, wakeOK, hasMedia, pwOn, webauthn: webauthnOK(),
     sound: !!S.sound, playOnSilent: playOnSilentSupported(), canVibrate, vibrate: S.vibrate !== false,
     recordHints: recordHintsOn(S), effortScale: effortOf(S) !== 'none',
-    profiles: (S.equipProfiles || []).length > 0, nameLang: EXERCISE_NAME_LANGS.includes(baseLang(lang)),
+    profiles: (S.equipProfiles || []).length > 0, gymSplit: splitShown(S), nameLang: EXERCISE_NAME_LANGS.includes(baseLang(lang)),
     pushOK: !MOBILE && pushSupported(), reminderOn: !!S.reminder?.on, nudge: !!S.reminder?.nudge,
     nfc: nfcOK, gymReminder,
     autoBackup: !!S.autoBackup, synced: !!sync, installTip: !MOBILE && !standalone(), androidWeb: IS_ANDROID, desktopWeb: !IS_ANDROID && !APPLE_UA,
@@ -2010,6 +2010,9 @@ function profileLine(p) {
   return t('{0} equipment types', types) + ' · ' + machinesSummary(p)
 }
 
+// Whether the machines and cables switch has something to do: two gyms, or it was left on.
+const splitShown = S => gymsOf(S).length > 1 || (S.splitMachines === true && gymsOf(S).length > 0)
+
 function EquipmentCard({ S, update }) {
   const profiles = S.equipProfiles || []
   const setBench = kind => update(s => {
@@ -2065,6 +2068,11 @@ function EquipmentCard({ S, update }) {
   {profiles.length > 0 && <Section title={t('Your gym')} footer={t('Plates, dumbbells, bars and machine stacks are kept per gym. Switch gyms and all of it switches.')}>
     <SelectRow icon="house" iconTint="var(--blue)" title={t('Active gym')} value={gym?.id || ''} onChange={pickGym}
       options={[...(gym ? [] : [{ value: '', label: t('Pick a gym') }]), ...profiles.map(p => ({ value: p.id, label: gymLabel(p) }))]} />
+    {/* #2014: every machine and cable kept per gym at once (lib/gym-split.js). */}
+    {splitShown(S) && <Row icon="mapPin" iconTint="var(--indigo)" title={t('Machines and cables per gym')}
+      subtitle={t('Last time, the next weight and records follow the gym. Free weights stay shared.')}>
+      <Switch aria-label={t('Machines and cables per gym')} checked={S.splitMachines === true} onChange={v => update(s => { s.splitMachines = v })} />
+    </Row>}
   </Section>}
   <Section title={gym ? t('Equipment at {0}', gymLabel(gym)) : t('Equipment')} footer={t('Filters the exercise library and picker, and flags routine exercises that need something you don’t have in the active profile.')}>
     <Row icon="plate" iconTint="var(--orange)" title={t('Plates')} subtitle={plateSummary} accessory="chevron" onClick={() => plateInventorySheet()} />

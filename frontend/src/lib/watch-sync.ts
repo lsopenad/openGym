@@ -46,6 +46,7 @@ import { loadOf, MUSCLES, MUSCLE_NAME } from './muscles.ts'
 import { modeOf, setLabel, lastEntryFor, effectiveRoutineIds, isBw, isPerSide, EFFORT, effortOf } from './history.ts'
 import { isWarmupRow, isSideSet, syncSideAggregate } from './workout-model.ts'
 import { bestSetFor } from './exercise-history.js'
+import { isGymSplit, gymSplitView, contextOf } from './gym-split.js'
 import { weightIncrement } from './progression.ts'
 import { sessionHistory } from './backfill.js'
 import { buildCombinedEntries, deriveSessionName } from './session-merge.js'
@@ -316,10 +317,12 @@ let bestCache: { workouts: unknown; map: Map<string, WatchBest | null> } = { wor
 function bestFor (S: WatchProfile, id: string, mode: string): WatchBest | null | undefined {
   if (mode !== 'reps' && mode !== 'time') return null
   if (bestCache.workouts !== S?.workouts) bestCache = { workouts: S?.workouts, map: new Map() }
-  const key = id + '|' + mode
+  // An exercise kept per gym has its best at this gym (lib/gym-split.js).
+  const at = isGymSplit(S, id) ? contextOf(S, id) : null
+  const key = id + '|' + mode + (at ? '|' + at.gym + '|' + at.brand : '')
   if (!bestCache.map.has(key)) {
     let b = null
-    try { b = bestSetFor(S, id, mode)?.set || null } catch { b = null }
+    try { b = bestSetFor(gymSplitView(S, id), id, mode)?.set || null } catch { b = null }
     bestCache.map.set(key, b ? (mode === 'time' ? { sec: num(b.sec), w: num(b.w) } : { w: num(b.w), r: num(b.r) }) : null)
   }
   return bestCache.map.get(key)

@@ -3,7 +3,7 @@
 // on the entries logged on them. "Life Fitness", "lifefitness" and "life fit" all reach it; words
 // of the search that are not part of the brand narrow by name, so "life fitness press" keeps the
 // presses. A brand word needs two letters, so "a" does not reach every brand. Nothing is stored.
-import { cleanBrand } from './gym-split.js'
+import { cleanBrand, currentGymId, isGymSplit } from './gym-split.js'
 import { searchExercises } from './exercises.ts'
 
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -17,9 +17,11 @@ let memo = null
 export function brandIndex(S) {
   const exGym = isMap(S?.exGym) ? S.exGym : null
   const workouts = Array.isArray(S?.workouts) ? S.workouts : null
-  if (memo && memo.exGym === exGym && memo.workouts === workouts) return memo.index
+  // Split with every other machine (gym-split.js isGymSplit), not by its own switch.
+  const all = S?.splitMachines === true && !!S.equipProfiles?.length && currentGymId(S) != null
+  if (memo && memo.exGym === exGym && memo.workouts === workouts && memo.all === all) return memo.index
   const index = new Map()
-  const split = id => isMap(exGym?.[id]) && exGym[id].split === true
+  const split = id => isGymSplit(S, id)
   const add = (id, raw) => {
     const b = cleanBrand(raw)
     if (!brandKey(b)) return
@@ -28,10 +30,10 @@ export function brandIndex(S) {
     index.set(id, list)
   }
   for (const id of Object.keys(exGym || {})) if (split(id) && isMap(exGym[id].brands)) for (const b of Object.values(exGym[id].brands)) add(id, b)
-  if (index.size || Object.keys(exGym || {}).some(split)) {
+  if (index.size || all || Object.keys(exGym || {}).some(split)) {
     for (const w of workouts || []) for (const en of w?.entries || []) if (en && split(en.id)) add(en.id, en.brand)
   }
-  memo = { exGym, workouts, index }
+  memo = { exGym, workouts, all, index }
   return index
 }
 

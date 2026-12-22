@@ -22,6 +22,11 @@
 // sessions never do: a first visit starts from the plan, as a new exercise would.
 //
 // An exercise that is not split reads everything, exactly as before; nothing here runs for it.
+//
+// Settings → Equipment can split every machine and cable at once (S.splitMachines, #2014). An
+// exercise's own switch still decides for that exercise, on or off.
+import { EXIDX } from './exercises.ts'
+import { MACHINE_EQ, NO_MACHINE } from './machine-kinds.js'
 
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
 export const BRAND_MAX = 40
@@ -33,8 +38,22 @@ const sameBrand = (a, b) => cleanBrand(a).toLocaleLowerCase() === cleanBrand(b).
 
 const entryOf = (S, exId) => (isMap(S?.exGym) && isMap(S.exGym[exId]) ? S.exGym[exId] : null)
 
-/** Whether this exercise keeps its numbers per gym. */
-export const isGymSplit = (S, exId) => entryOf(S, exId)?.split === true
+/**
+ * Whether an exercise is done on a machine or a cable, whose load differs from gym to gym. Not a
+ * stretch or a chin-up someone helps with ("assisted" with no machine), nor a treadmill or a bike.
+ */
+export const onMachine = exId => {
+  const ex = EXIDX[exId]
+  return !!ex && (ex.eq === 'cable' || (MACHINE_EQ.includes(ex.eq) && ex.mk !== NO_MACHINE && ex.mk !== 'cardio'))
+}
+
+/** Whether this exercise keeps its numbers per gym: its own switch, else the one for all machines. */
+export const isGymSplit = (S, exId) => {
+  const own = entryOf(S, exId)?.split
+  if (typeof own === 'boolean') return own
+  // With no gym active there is no gym to read them for: they stay together.
+  return S?.splitMachines === true && !!S.equipProfiles?.length && currentGymId(S) != null && onMachine(exId)
+}
 
 /** The brand this exercise is done on at gym `gymId`, or ''. */
 export const brandAt = (S, exId, gymId) => {
@@ -64,7 +83,10 @@ export function withExGym(map, exId, { split, brand, gymId } = {}, now = Date.no
     if (b) brands[gymId] = b
     else delete brands[gymId]
   }
-  const next = { split: split !== undefined ? split === true : cur.split === true, _ts: now }
+  const next = { _ts: now }
+  // A brand set on an exercise split with all machines is no choice about the split itself.
+  if (split !== undefined) next.split = split === true
+  else if (typeof cur.split === 'boolean') next.split = cur.split
   if (Object.keys(brands).length) next.brands = brands
   return { ...all, [exId]: next }
 }
@@ -111,6 +133,17 @@ export function gymSplitView(S, exId, at) {
     byKey.set(key, workouts)
   }
   return { ...S, workouts }
+}
+
+/**
+ * What a finished session's records are held against: a split exercise's sessions at this gym.
+ * Null on a first visit with an exercise already done elsewhere: there is nothing here to beat, and
+ * a machine that feels lighter is no record. Done nowhere yet, the first load counts as ever.
+ */
+export function recordView(S, exId, at) {
+  const V = gymSplitView(S, exId, at)
+  const done = X => X.workouts.some(w => (w?.entries || []).some(e => e && e.id === exId))
+  return V === S || done(V) || !done(S) ? V : null
 }
 
 /** The line a split exercise shows in a workout: "Big gym · Life Fitness", or '' when not split. */

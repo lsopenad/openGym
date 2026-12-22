@@ -4,6 +4,7 @@ import { searchWithBrands } from '../lib/brand-search.js'
 import { BODYPARTS, allExercises, byEquipment, togglePick } from '../lib/exercises.ts'
 import { activeProfile, exAvailable } from '../lib/equipment.js'
 import { bestWeightFor } from '../lib/history.ts'
+import { gymSplitView } from '../lib/gym-split.js'
 import { fmtNum, exCount, exerciseNameText, capFirst } from '../lib/format.ts'
 import { MUSCLES, MUSCLE_NAME, musclesOf } from '../lib/muscles.ts'
 import { MUSCLE_GROUPS, groupTerm, groupOfTerm, matchesTerms, toggleTerm, shownMuscles, termsWeight } from '../lib/muscle-filter.js'
@@ -147,7 +148,7 @@ export default function MuscleExplorer({ onPick, onDetail, onPlan, onBuild, pick
       </div>}
       <div className={'list' + (S.exerciseView === 'cards' ? ' ex-grid' : '')}>
         {exercises.slice(0, shown).map(e => {
-          const best = bestWeightFor(S, e.id)
+          const best = bestWeightFor(gymSplitView(S, e.id), e.id)
           const w = musclesOf(e)
           const primary = lit.some(m => w[m] === 1)
           // The name is the row's button, stretched over it; Plan is its sibling (card dismiss pass).

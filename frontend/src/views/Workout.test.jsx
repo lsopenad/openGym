@@ -3694,6 +3694,22 @@ describe('the reference line: last time or best set', () => {
     expect(container.textContent).toContain('Best: 80 kg')
   })
 
+  // #2014: an exercise kept per gym has its best at this gym; the confirmed weight counts every gym.
+  it('reads the best of this gym for an exercise kept per gym', async () => {
+    const at = (w, gym) => ({ ...w, gym: { id: gym, name: gym } })
+    const extra = {
+      workouts: [at(history[0], 'b'), at(history[1], 'a'), at(history[2], 'a')], exWeights: { 'plain-bench': { w: 80, d: '2026-08-10' } }, logRef: 'best',
+      equipProfiles: [{ id: 'a', name: 'A', equipment: [] }, { id: 'b', name: 'B', equipment: [] }], activeEquipId: 'a',
+    }
+    await mount([exercise('plain-bench', [false], { rid: 'A' })], 0, extra)
+    expect(container.textContent).toContain('Best: 80 kg')
+    await unmount()
+    await mount([exercise('plain-bench', [false], { rid: 'A' })], 0, { ...extra, exGym: { 'plain-bench': { split: true } } })
+    expect(line().textContent).toMatch(/^Best set \(.+\): 60×10$/)
+    expect(container.textContent).toContain('Best: 60 kg')
+    expect(container.textContent).not.toContain('Best: 80 kg')
+  })
+
   // Arabic: a set right after the label took the label's direction and read 8×60, while the
   // sets after a Latin "RIR" read 60×8. Each set is its own left-to-right island.
   it('isolates every set from the text around it', async () => {

@@ -22,10 +22,13 @@ import { isWarmupRow } from './workout-model.ts'
 import { insertChronological, backfillStart } from './backfill.js'
 import { rebuildPrHistory } from './workout-date.ts'
 import { stampWorkout } from './sync-merge.ts'
+import { loggedGym } from './gym-inventory.ts'
+import { isGymSplit, brandAt, recordView, entryContext } from './gym-split.js'
 import { exerciseMuscleSnapshot, MUSCLES, inMuscleOrder, MUSCLE_MODEL } from './muscles.ts'
 import { fromSpeed, speedUnitOf, KMH_PER_MPH } from './speed.js'
 import { clampIncline, inclineFits } from './incline.js'
 import type { Entry, ISODate, SetRow, State, WeightUnit, Workout } from '../types/model.ts'
+import type { GymDoc } from '../types/sync.ts'
 
 /** One of the profile's own exercises (S.customEx). */
 export interface CustomExercise {
@@ -532,6 +535,12 @@ export function appendLoggedWorkout(S: LogProfile, built: BuiltWorkout, { now = 
   const known = new Set(S.customEx.map(c => c?.id))
   for (const c of built.customEx || []) if (!known.has(c.id) && w.entries.some(e => e.id === c.id)) S.customEx.push({ ...c })
   S.workouts = Array.isArray(S.workouts) ? S.workouts : []
+  // With an exercise kept per gym it names its gym and brand, as Finish does (lib/gym-split.js).
+  const gym = loggedGym(S as GymDoc, w.entries)
+  if (gym) {
+    w.gym = gym
+    for (const e of w.entries) { const brand = isGymSplit(S, e.id) ? brandAt(S, e.id, gym.id) : ''; if (brand) e.brand = brand }
+  }
   // Filed before a session already logged — an earlier day, or this morning when tonight's is
   // already in — it is a backfill: a badge it leads with, and one it falsifies on a later session
   // taken away, which the live-finish rule below would leave standing.
@@ -539,13 +548,14 @@ export function appendLoggedWorkout(S: LogProfile, built: BuiltWorkout, { now = 
   if (built.past || later) {
     stampWorkout(w, now)
     const touched = [...new Set(w.entries.map(e => e.id))]
-    S.workouts = rebuildPrHistory(insertChronological(S.workouts, w), touched, w)
+    S.workouts = rebuildPrHistory(insertChronological(S.workouts, w), touched, w, S)
   } else {
     w.prs = []
     w.entries.forEach(e => {
       const loads = e.sets.filter(s => s.done && !isWarmupRow(s)).map(s => s.w).filter((x): x is number => x! > 0)
       const mx = loads.length ? loads.reduce((a, b) => betterWeight(e.id, a, b)) : 0
-      if (beatsWeight(e.id, mx, bestWeightFor(S, e.id, entryDbLoad(e)))) w.prs!.push(e.id)
+      const V = recordView(S, e.id, entryContext(w, e)) as State | null
+      if (V && beatsWeight(e.id, mx, bestWeightFor(V, e.id, entryDbLoad(e)))) w.prs!.push(e.id)
     })
     S.exWeights = S.exWeights && typeof S.exWeights === 'object' ? S.exWeights : {}
     w.entries.forEach(e => {

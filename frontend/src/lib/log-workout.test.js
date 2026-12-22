@@ -478,3 +478,29 @@ describe('the user\'s own exercises (#1595, #1596)', () => {
     expect(r.problems[0].candidates[0]).toEqual({ id: custom.id, name: 'Frob row' })
   })
 })
+
+describe('with machines and cables kept per gym (#2014)', () => {
+  const ROW = '0160'   // a cable row
+  const gyms = { equipProfiles: [{ id: 'a', name: 'Gym A' }, { id: 'b', name: 'Gym B' }], activeEquipId: 'b', splitMachines: true, exGym: { [ROW]: { brands: { b: 'Technogym' } } } }
+  const at = (gym, d, w) => ({ ...bench(d, w), gym: { id: gym, name: gym }, entries: [{ id: ROW, sets: [{ w, r: 10, done: true }], topW: w }] })
+  const row = (weight, over = {}) => ({ date: TODAY, exercises: [{ exercise: ROW, sets: [{ reps: 10, weight }] }], ...over })
+  const log = (S, input) => { const p = clone(S); return appendLoggedWorkout(p, build(p, input), { now: NOW }).workout }
+
+  it('names the active gym and brand, and its record is against that gym', () => {
+    const S = profile({ ...gyms, workouts: [at('a', '2026-10-01', 30), at('b', '2026-10-02', 10)] })
+    const w = log(S, row(12))
+    expect(w.gym).toEqual({ id: 'b', name: 'Gym B' })
+    expect(w.entries[0].brand).toBe('Technogym')
+    expect(w.prs).toEqual([ROW])
+    expect(log({ ...S, splitMachines: false }, row(12)).prs).toEqual([])
+  })
+  it('a first visit sets no record, today or into the past', () => {
+    const S = profile({ ...gyms, workouts: [at('a', '2026-10-01', 10)] })
+    expect(log(S, row(40)).prs).toEqual([])
+    expect(log(S, row(40, { date: '2026-10-10' })).prs || []).toEqual([])
+  })
+  it('names no gym when nothing in it is kept per gym', () => {
+    const w = log(profile(gyms), { date: TODAY, exercises: [{ exercise: '0025', sets: [{ reps: 5, weight: 60 }] }] })
+    expect(w.gym).toBeUndefined()
+  })
+})

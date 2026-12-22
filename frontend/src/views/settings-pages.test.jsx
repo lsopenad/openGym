@@ -89,7 +89,7 @@ const settle = async () => {
 // This test's guest in a browser, as the page itself sees it.
 const guestWeb = {
   user: null, mobile: false, android: false, demo: false, wakeOK: true, hasMedia: false, pwOn: false, webauthn: false,
-  sound: true, playOnSilent: false, canVibrate: true, vibrate: true, profiles: true, nameLang: false,
+  sound: true, playOnSilent: false, canVibrate: true, vibrate: true, profiles: true, gymSplit: false, nameLang: false,
   pushOK: false, reminderOn: false, nudge: false, autoBackup: false, synced: false, installTip: true, androidWeb: false,
   // the test browser (happy-dom) is neither Android nor Apple, so the page shows the desktop install tip
   desktopWeb: true,
@@ -704,7 +704,7 @@ describe('the equipment page with two gyms', () => {
       ],
     }
     mount('equipment')
-    expect(titles().slice(0, 2)).toEqual(['Active gym', 'Plates'])
+    expect(titles().slice(0, 3)).toEqual(['Active gym', 'Machines and cables per gym', 'Plates'])
     expect(rowTitled('Active gym').querySelector('.lrow-v').textContent).toBe('Home')
     expect([...host.querySelectorAll('.sect-h, h2, .sect-t')].map(e => e.textContent)).toContain('Equipment at Home')
     act(() => rowTitled('Active gym').click())
@@ -718,5 +718,20 @@ describe('the equipment page with two gyms', () => {
     expect(mocks.S.equipProfiles[0].plates).toEqual(homePlates)
     expect(mocks.toast).toHaveBeenCalledWith('Using Big gym equipment')
     act(() => r.unmount()); h.remove()
+  })
+
+  it('offers machines and cables per gym with two gyms, and with one only while it is on (#2014)', () => {
+    const [p1, p2] = [{ id: 'p1', name: 'Home', equipment: [] }, { id: 'p2', name: 'Big gym', equipment: [] }]
+    mocks.S = { ...mocks.S, activeEquipId: 'p1', equipProfiles: [p1, p2] }
+    mount('equipment')
+    const row = () => rowTitled('Machines and cables per gym')
+    act(() => row().querySelector('[role="switch"], input').click())
+    expect(mocks.S.splitMachines).toBe(true)
+    mocks.S = { ...mocks.S, equipProfiles: [p1] }
+    mount('equipment')
+    expect(titles()).toContain('Machines and cables per gym')
+    mocks.S = { ...mocks.S, splitMachines: false }
+    mount('equipment')
+    expect(titles()).not.toContain('Machines and cables per gym')
   })
 })

@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { isGymSplit, brandAt, withExGym, gymSplitView, matchesContext, splitLabel, placesOf, onlyPlace, cleanBrand, currentGymId } from './gym-split.js'
+import { isGymSplit, brandAt, withExGym, gymSplitView, matchesContext, splitLabel, placesOf, onlyPlace, cleanBrand, currentGymId, recordView } from './gym-split.js'
+import { EXIDX } from './exercises.ts'
+import { pctWeight } from './programmes.js'
+import { savedEntryRecords } from './set-records.js'
+import { rebuildPrHistory, moveWorkout } from './workout-date.ts'
 import { lastEntryFor } from './history.ts'
 import { nextPrescription } from './progression.ts'
 import { buildPlannedEntry } from './session-start.js'
@@ -8,7 +12,7 @@ import { lastTimeBefore } from './set-trend.js'
 import { replaceSlotExercise } from './routines.ts'
 import { addDeload } from './deload-cycle.js'
 import { todayISO, weekKey, weekStartOf } from './format.ts'
-import { buildCompletedWorkout } from './finish-workout.ts'
+import { buildCompletedWorkout, sessionPrs } from './finish-workout.ts'
 import { mergeStates, STAMPED_MAPS } from './sync-merge.ts'
 import { STAMPED_MAPS as API_STAMPED_MAPS } from '../../../api/sync-stamps.js'
 
@@ -178,5 +182,95 @@ describe('a split exercise is held against its own gym everywhere', () => {
     expect(opens({ ...S, exGym: split(), workouts: [] }).target.weight).toBe(8)
     // Not split and nothing logged: the working weight, as before.
     expect(opens({ ...S, exGym: {}, workouts: [] }).sets.map(s => s.w)).toEqual([15, 15, 15])
+  })
+})
+
+// Settings → Equipment "Machines and cables per gym" (S.splitMachines, #2014): every machine and
+// cable split at once, with records of its own at each gym.
+describe('machines and cables per gym', () => {
+  const all = over => base({ splitMachines: true, ...over })
+  const byEq = (eq, mk) => Object.values(EXIDX).find(e => e.eq === eq && (mk === undefined || e.mk === mk)).id
+  const eqId = eq => Object.values(EXIDX).find(e => e.eq === eq && e.mk !== 'none' && e.mk !== 'cardio').id
+
+  it('splits machines and cables, and leaves everything else together', () => {
+    const S = all()
+    for (const eq of ['cable', 'leverage machine', 'sled machine', 'smith machine', 'assisted']) expect(isGymSplit(S, eqId(eq)), eq).toBe(true)
+    for (const eq of ['barbell', 'dumbbell', 'body weight', 'kettlebell', 'band']) expect(isGymSplit(S, byEq(eq)), eq).toBe(false)
+    expect(isGymSplit(S, byEq('assisted', 'none'))).toBe(false)
+    expect(isGymSplit(S, byEq('leverage machine', 'cardio'))).toBe(false)
+    expect(isGymSplit(S, 'not-an-exercise')).toBe(false)
+    expect(isGymSplit(base(), EX)).toBe(false)
+  })
+
+  it('needs a gym to read the numbers for', () => {
+    expect(isGymSplit(all({ activeEquipId: null }), EX)).toBe(false)
+    expect(isGymSplit(all({ equipProfiles: [] }), EX)).toBe(false)
+    expect(isGymSplit(all({ activeEquipId: null, active: { gym: { id: 'b' }, entries: [] } }), EX)).toBe(true)
+  })
+
+  it('an exercise’s own switch wins, on or off', () => {
+    expect(isGymSplit(all({ exGym: withExGym({}, EX, { split: false }, 1) }), EX)).toBe(false)
+    expect(isGymSplit(all({ exGym: withExGym({}, '0025', { split: true }, 1) }), '0025')).toBe(true)
+  })
+
+  it('a brand set on it is no choice about the split', () => {
+    const m = withExGym({}, EX, { brand: 'Technogym', gymId: 'a' }, 5)
+    expect(m[EX]).toEqual({ brands: { a: 'Technogym' }, _ts: 5 })
+    expect(isGymSplit(all({ exGym: m }), EX)).toBe(true)
+    expect(isGymSplit(base({ exGym: m }), EX)).toBe(false)
+    expect(withExGym(withExGym({}, EX, { split: false }, 1), EX, { brand: 'X', gymId: 'a' }, 2)[EX].split).toBe(false)
+  })
+
+  it('last time and the next weight are this gym’s', () => {
+    expect(lastEntryFor(all(), EX).sets[0].w).toBe(15)
+    expect(lastEntryFor(all({ activeEquipId: 'b' }), EX).sets[0].w).toBe(10)
+  })
+
+  it('a programme’s %1RM is taken from this gym, and from none on a first visit', () => {
+    const ws = [workout('a1', '2026-10-01', 'a', 20), workout('b1', '2026-10-02', 'b', 40)]
+    const at = (gym, over) => pctWeight(all({ workouts: ws, activeEquipId: gym, ...over }), EX, 80)
+    expect(at('b')).toBeGreaterThan(at('a'))
+    expect(at('a', { splitMachines: false })).toBe(at('b'))
+    expect(at('c')).toBe(null)
+  })
+
+  describe('records', () => {
+    const done = w => [{ id: EX, sets: [set(w)] }]
+    const at = (gym, over) => all({ active: { gym: { id: gym }, entries: [] }, ...over })
+
+    it('a load is a record against this gym only', () => {
+      expect(sessionPrs(at('b'), done(12)).prs).toEqual([EX])      // 10 here, 15 at the other
+      expect(sessionPrs(at('a'), done(12)).prs).toEqual([])
+      expect(sessionPrs(at('a'), done(16)).prs).toEqual([EX])
+      expect(sessionPrs(base(), done(12)).prs).toEqual([])         // off: every gym, as before
+    })
+
+    it('a first visit sets none, a first time anywhere does', () => {
+      const workouts = base().workouts.slice(1)
+      expect(sessionPrs(at('c', { workouts }), done(40))).toEqual({ prs: [], e1prs: [] })
+      expect(sessionPrs(at('c', { workouts: [] }), done(40)).prs).toEqual([EX])
+      expect(recordView(at('c', { workouts }), EX)).toBe(null)
+      expect(recordView(at('c', { workouts }), '0025').workouts).toBe(workouts)
+    })
+
+    it('a saved workout’s trophies are against its own gym, wherever you are now', () => {
+      const workouts = [...base().workouts, workout('w3', '2026-10-09', 'b', 12)]
+      const S = all({ workouts })
+      const w = workouts[3]
+      expect(savedEntryRecords(S, w, w.entries[0])[0]).toContain('weight')
+      expect(savedEntryRecords({ ...S, splitMachines: false }, w, w.entries[0]).flat()).toEqual([])
+    })
+
+    it('moving a workout re-derives its badges within its gym', () => {
+      const ws = [workout('a1', '2026-10-01', 'a', 30), workout('b1', '2026-10-02', 'b', 10), workout('b2', '2026-10-05', 'b', 12)]
+      ws[1].prs = [EX]; ws[2].prs = [EX]
+      const prsOf = S => Object.fromEntries(rebuildPrHistory(ws, [EX], null, S).map(w => [w.id, w.prs || []]))
+      expect(prsOf(all())).toEqual({ a1: [], b1: [], b2: [EX] })
+      expect(prsOf(base())).toEqual({ a1: [], b1: [], b2: [] })
+      // b2 moved to the front: the first time anywhere is a record, and b1 no longer beats it.
+      const moved = moveWorkout(ws, ws[2], '2026-09-20', '10:00', undefined, undefined, all())
+      expect(moved.map(w => w.id)).toEqual(['b2', 'a1', 'b1'])
+      expect(moved.map(w => (w.prs || []).includes(EX))).toEqual([true, false, false])
+    })
   })
 })

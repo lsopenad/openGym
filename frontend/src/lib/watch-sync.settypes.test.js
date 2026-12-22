@@ -212,3 +212,17 @@ describe('workouts deleted in openGym, for the watch\'s own copies in Apple Heal
     expect(healthDeleted).toHaveBeenCalledWith(['opengym-w-b'])
   })
 })
+
+describe('an exercise kept per gym (#2014)', () => {
+  it('has the best set of the gym the workout is at', () => {
+    const at = (gym, w) => ({ d: '2026-10-01', gym: { id: gym, name: gym }, entries: [{ id: '0160', sets: [{ w, r: 8, done: true }] }] })
+    const workouts = [at('a', 40), at('b', 25)]
+    const best = (gym, splitMachines = true) => buildSnapshot({
+      unit: 'kg', routines: [], workouts, splitMachines, equipProfiles: [{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }], activeEquipId: 'a',
+      active: { id: 'w', name: 'Pull', cur: 0, d: '2026-10-13', gym: { id: gym, name: gym }, entries: [{ id: '0160', target: { sets: 1, reps: 8 }, sets: [{ w: 20, r: 8, done: false }] }] },
+    }).active.entries[0].best
+    expect(best('a')).toEqual({ w: 40, r: 8 })
+    expect(best('b')).toEqual({ w: 25, r: 8 })
+    expect(best('b', false)).toEqual({ w: 40, r: 8 })
+  })
+})
