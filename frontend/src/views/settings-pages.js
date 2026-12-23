@@ -23,6 +23,8 @@ export const PAGES = {
   reminders: { title: 'Reminders', icon: 'bell', tint: 'var(--red)', kw: 'reminder notification sound tone ringtone' },
   plan: { title: 'Plan & schedule', icon: 'calendar', tint: 'var(--orange)' },
   units: { title: 'Units & language', icon: 'ruler', tint: 'var(--teal)' },
+  // The places you train, each an equipment profile (views/Gyms.jsx). `gym` below is the phone's reminder.
+  gyms: { title: 'Gyms', icon: 'house', tint: 'var(--blue)', kw: 'gym gyms home work hotel place location equipment profile profiles two gyms' },
   equipment: { title: 'Equipment', icon: 'kettlebell', tint: 'var(--indigo)' },
   look: { title: 'Look & Home', icon: 'palette', tint: 'var(--purple)' },
   coach: { title: 'AI Coach', icon: 'sparkles', tint: 'var(--green)', mod: 'coach' },
@@ -53,7 +55,7 @@ export const PAGES = {
   trainer: { title: 'Trainer & gym', icon: 'personCircle', tint: 'var(--acc)', parent: 'account', kw: 'trainer coach personal trainer gym studio share sharing consent privacy disconnect code qr' },
   // Phone app only (#614): the gyms that get you a nudge when you arrive, the search that adds one
   // and the editor for one of them.
-  gym: { title: 'Gym reminder', icon: 'mapPin', tint: 'var(--green)', parent: 'reminders', kw: 'gym location arrive geofence remind start' },
+  gym: { title: 'Gym reminder', icon: 'mapPin', tint: 'var(--green)', parent: 'reminders', kw: 'gym add location arrive geofence remind start' },
   'gym-find': { title: 'Add a gym', icon: 'plusCircle', tint: 'var(--green)', parent: 'gym' },
   'gym-edit': { title: 'Your gym', icon: 'mapPin', tint: 'var(--orange)', parent: 'gym' },
   // Seasonal themes (lib/seasonal.js), one section per theme.
@@ -68,7 +70,7 @@ export const PAGE_IDS = Object.keys(PAGES)
 // what openGym talks to, then housekeeping. Whether a row shows is onRoot's call.
 export const ROOT_GROUPS = [
   { title: 'Training', ids: ['workout', 'alerts', 'plan', 'reminders'] },
-  { title: 'Set once', ids: ['units', 'equipment', 'look', 'modules'] },
+  { title: 'Set once', ids: ['units', 'gyms', 'equipment', 'look', 'modules'] },
   { title: 'Connections', ids: ['watches', 'zepp', 'integrations', 'coach'] },
   { ids: ['data', 'about'] },
 ]
@@ -266,9 +268,9 @@ export const SEARCH = [
   { page: 'equipment', title: 'Bench', icon: 'bench', tint: 'var(--purple)', kw: 'bench flat adjustable incline decline tilt' },
   { page: 'equipment', title: 'Resistance bands', icon: 'kettlebell', tint: 'var(--pink)', kw: 'band bands resistance colour color loop mini elastic red yellow green' },
   { page: 'equipment', title: 'Filter by equipment', icon: 'kettlebell', tint: 'var(--green)', kw: 'equipment filter home gym', when: c => c.profiles },
-  { page: 'equipment', title: 'Active gym', icon: 'house', tint: 'var(--blue)', kw: 'equipment profile home gym switch plates dumbbells bars per gym location', when: c => c.profiles },
-  { page: 'equipment', title: 'Machines and cables per gym', icon: 'mapPin', tint: 'var(--indigo)', kw: 'separate split numbers records weights machine cable pulley each gym two gyms', when: c => c.gymSplit },
-  { page: 'equipment', title: 'Add equipment profile', icon: 'plusCircle', tint: 'var(--green)', kw: 'equipment profile home gym hotel' },
+  { page: 'gyms', title: 'Active gym', icon: 'house', tint: 'var(--blue)', kw: 'equipment profile home gym switch plates dumbbells bars per gym location', when: c => c.profiles },
+  { page: 'gyms', title: 'Machines and cables per gym', icon: 'mapPin', tint: 'var(--indigo)', kw: 'separate split numbers records weights machine cable pulley each gym two gyms', when: c => c.gymSplit },
+  { page: 'gyms', title: 'Add a gym', icon: 'plusCircle', tint: 'var(--green)', kw: 'equipment profile home gym hotel' },
   // Look & Home
   { page: 'look', title: 'Theme', icon: 'moon', tint: 'var(--indigo)', kw: 'dark mode light mode theme appearance night', opts: ['Dark', 'Light', 'System'] },
   { page: 'look', title: 'Accent color', icon: 'palette', tint: 'var(--purple)', kw: 'color colour accent tint custom own picker hex rgb', opts: [...Object.values(ACCENT_NAMES), 'Your own color'], tkw: () => t('custom color picker') },
@@ -440,6 +442,8 @@ export function searchSettings(query, ctx, tr = t) {
     // The page itself too: Gym reminder hangs under Reminders, which the web has, but is the phone's.
     const top = PAGES[id].parent ? PAGES[id].parent : id
     if (!pageVisible(top, ctx) || !pageVisible(id, ctx) || id === 'advanced') continue
+    // "Add a gym" is the row on Gyms; the reminder's page of that name is reached from Gym reminder.
+    if (id === 'gym-find') continue
     consider({ page: id, title: PAGES[id].title, icon: PAGES[id].icon, tint: PAGES[id].tint, kw: PAGES[id].kw }, true)
   }
   for (const e of SEARCH) {

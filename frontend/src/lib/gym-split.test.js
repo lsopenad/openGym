@@ -185,7 +185,7 @@ describe('a split exercise is held against its own gym everywhere', () => {
   })
 })
 
-// Settings → Equipment "Machines and cables per gym" (S.splitMachines, #2014): every machine and
+// Settings → Gyms "Machines and cables per gym" (S.splitMachines, #2014): every machine and
 // cable split at once, with records of its own at each gym.
 describe('machines and cables per gym', () => {
   const all = over => base({ splitMachines: true, ...over })

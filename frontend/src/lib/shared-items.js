@@ -191,7 +191,7 @@ export function applyImport(s, res, { exId } = {}) {
     case 'equipment': {
       const prof = isMap(p.profile) ? p.profile : {}
       ;(s.equipProfiles = s.equipProfiles || []).push({ ...prof, id: uid(), name: str(p.name || prof.name) || t('Gym'), origin })
-      return t('Got it. The gym is in Settings, Equipment now.')
+      return t('Got it. The gym is in Settings, Gyms now.')
     }
     case 'tip': {
       const id = exId || p.exId

@@ -13,8 +13,7 @@ import { speedUnitOf } from '../lib/speed.js'
 import { formulaOf, FORMULA_NAMES } from '../lib/onerm.ts'
 import { copyText } from '../lib/clipboard.js'
 import { useUI } from '../store/useUI.js'
-import { activeGym, gymLabel, gymsOf, switchGym } from '../lib/gym-inventory.ts'
-import { switchToGym } from '../lib/gym-auto.js'
+import { activeGym, gymLabel } from '../lib/gym-inventory.ts'
 import { startTour, TUTORIALS, TUTORIAL_COPY, tutorialDone } from '../lib/tour.js'
 import { ACCENTS, ACCENT_NAMES, todayISO, localTZ, weekStartOf, MONDAY, SUNDAY, SATURDAY, fmtPlate } from '../lib/format.ts'
 import { inventoryFor, ownsPlates } from '../lib/plates.ts'
@@ -77,7 +76,7 @@ import { bugReportUrl, environmentOf } from '../lib/bug-report.js'
 import { forgetCoach } from '../lib/coach-api.js'
 import { coachAvailable } from '../lib/coach.js'
 import { REST_MAX, REST_PAUSE_MIN, REST_PAUSE_MAX, fmtRest, fmtDuration } from '../lib/duration.js'
-import { starterPlanSheet, confirmSheet, importFromApp, importFromHevy, equipmentProfileSheet, plateInventorySheet, dumbbellInventorySheet, barDefaultsSheet, menuSheet } from '../sheets.jsx'
+import { starterPlanSheet, confirmSheet, importFromApp, importFromHevy, plateInventorySheet, dumbbellInventorySheet, barDefaultsSheet, menuSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
 import { durationSheet } from '../components/DurationWheel.jsx'
 import { showsConnection, showsLocalLine } from '../components/SyncBanner.jsx'
@@ -90,13 +89,13 @@ import { usePasskeys, PasskeysRow, DeviceLinkRow, openDeviceLinkRedeem, PairShee
 import { OidcRow } from '../components/OidcAccount.jsx'
 import { DeleteAccountRow } from '../components/DeleteAccount.jsx'
 import { warmupAutoOf } from '../lib/warmup-ramp.js'
-import { MACHINE_EQ, machinesSummary } from '../lib/machine-kinds.js'
 import { Section, Row, SelectRow, Switch, Segmented, Button, TextField, SearchField } from '../components/ui.jsx'
 import LiveWidgetSettings, { LiveWidgetCustomise } from '../components/LiveWidgetSettings.jsx'
 import { liveOff } from '../lib/live-activity.js'
 import ForgottenRows from '../components/ForgottenRows.jsx'
 import { ROUTINE_POLICIES, POLICY_NAME, POLICY_DESC, profileRule } from '../lib/progression.ts'
 import { STEPS, profileStep, stepOverrides, applyStepToAll, fmtStepLabel } from '../lib/weight-step.js'
+import { GymsPage, splitShown } from './Gyms.jsx'
 import { PAGES, ROOT_GROUPS, WATCH_PAGES, pageVisible, onRoot, searchSettings, pageTrail } from './settings-pages.js'
 import { platformNow } from '../lib/platform-now.js'
 import { pathBefore } from '../lib/nav.js'
@@ -512,6 +511,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     reminders: () => (S.reminder?.on ? (S.reminder.time || DEF.reminder?.time || '') : t('Off')),
     plan: () => (mode === 'rotation' ? t('Rotation') : t('Fixed Week')) + ' · ' + shortWeekday(weekStartOf(S)),
     units: () => (S.unit || 'kg') + ' · ' + (LANGS[lang] || lang),
+    gyms: () => (activeGym(S) ? gymLabel(activeGym(S)) : ''),
     equipment: () => (S.equipFilterOn && activeProfile ? activeProfile.name : activeEquipment(S)?.name || t('Everything')),
     look: () => themeLabel + ' · ' + accentLabel(S),
     modules: () => { const p = presetOf(S); return p === 'custom' ? t('Custom') : presetCopy()[p][0] },
@@ -1095,7 +1095,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       </Section>
     </>,
 
-    equipment: () => <EquipmentCard S={S} update={update} />,
+    gyms: () => <GymsPage />,
+    equipment: () => <EquipmentCard S={S} update={update} open={open} />,
 
     look: () => <>
       <Section footer={DEMO || MOBILE || !user ? undefined : t('synced with your profile')}>
@@ -2004,16 +2005,7 @@ function AccentSwatches({ S, update }) {
   </>
 }
 
-// "9 equipment types · 14 machines": what a profile has, in one line (the machines, #923, in their own words).
-function profileLine(p) {
-  const types = (p.equipment || []).filter(e => !MACHINE_EQ.includes(e)).length
-  return t('{0} equipment types', types) + ' · ' + machinesSummary(p)
-}
-
-// Whether the machines and cables switch has something to do: two gyms, or it was left on.
-const splitShown = S => gymsOf(S).length > 1 || (S.splitMachines === true && gymsOf(S).length > 0)
-
-function EquipmentCard({ S, update }) {
+function EquipmentCard({ S, update, open }) {
   const profiles = S.equipProfiles || []
   const setBench = kind => update(s => {
     const p = s.equipFilterOn ? (s.equipProfiles || []).find(x => x.id === s.activeEquipId) : null
@@ -2022,33 +2014,8 @@ function EquipmentCard({ S, update }) {
     else s.bench = kind
   })
   // Each profile is a gym with its own plates, dumbbells, bars and stacks (#808, lib/gym-inventory.js);
-  // the rows below edit the active one's, and switching here switches all of it, a running workout too.
+  // the rows below edit the active one's. The gyms themselves have a page of their own (Gyms.jsx).
   const gym = activeGym(S)
-  const pickGym = id => {
-    const g = profiles.find(p => p.id === id)
-    if (!g || id === S.activeEquipId) return
-    const pick = () => switchToGym(id)
-    // With a workout running its open sets move, so it asks first, as the workout's header does.
-    if (!S.active || S.active.editingWorkoutId || S.active.backfill) { pick(); return }
-    confirmSheet({
-      title: t('Switch to {0}?', gymLabel(g)),
-      message: t('Sets you haven’t done yet move onto the plates, dumbbells and stacks there.'),
-      confirmText: t('Switch'),
-      onConfirm: pick,
-    })
-  }
-  // Removing the active gym makes the next one active, with its own lists.
-  const remove = p => confirmSheet({
-    title: t('Delete profile?'), message: t('"{0}" and its equipment list will be removed.', p.name),
-    confirmText: t('Delete'), danger: true,
-    onConfirm: () => update(s => {
-      const rest = (s.equipProfiles || []).filter(x => x.id !== p.id)
-      if (s.activeEquipId === p.id && rest[0]) switchGym(s, rest[0].id)
-      s.equipProfiles = (s.equipProfiles || []).filter(x => x.id !== p.id)
-      if (s.activeEquipId === p.id) s.activeEquipId = null
-      if (s.invGym === p.id) delete s.invGym
-    }),
-  })
   // The plates you own, per unit (lib/plates.js) — what the set rows' plate lines load from.
   const plateSummary = ownsPlates(S)
     ? inventoryFor(S).map(p => fmtPlate(p.w) + '×' + p.n).join(' · ') || t('None')
@@ -2064,17 +2031,7 @@ function EquipmentCard({ S, update }) {
   const barSummary = ownBars.length
     ? ownBars.map(eq => { const n = t(eq); return n.charAt(0).toLocaleUpperCase() + n.slice(1) + ' ' + fmtPlate(ownBarDefault(S, eq)) + ' ' + unit }).join(' · ')
     : t('Standard bars. Tap if yours are lighter.')
-  return <>
-  {profiles.length > 0 && <Section title={t('Your gym')} footer={t('Plates, dumbbells, bars and machine stacks are kept per gym. Switch gyms and all of it switches.')}>
-    <SelectRow icon="house" iconTint="var(--blue)" title={t('Active gym')} value={gym?.id || ''} onChange={pickGym}
-      options={[...(gym ? [] : [{ value: '', label: t('Pick a gym') }]), ...profiles.map(p => ({ value: p.id, label: gymLabel(p) }))]} />
-    {/* #2014: every machine and cable kept per gym at once (lib/gym-split.js). */}
-    {splitShown(S) && <Row icon="mapPin" iconTint="var(--indigo)" title={t('Machines and cables per gym')}
-      subtitle={t('Last time, the next weight and records follow the gym. Free weights stay shared.')}>
-      <Switch aria-label={t('Machines and cables per gym')} checked={S.splitMachines === true} onChange={v => update(s => { s.splitMachines = v })} />
-    </Row>}
-  </Section>}
-  <Section title={gym ? t('Equipment at {0}', gymLabel(gym)) : t('Equipment')} footer={t('Filters the exercise library and picker, and flags routine exercises that need something you don’t have in the active profile.')}>
+  return <Section title={gym ? t('Equipment at {0}', gymLabel(gym)) : t('Equipment')} footer={t('Filters the exercise library and picker, and flags routine exercises that need something you don’t have at the active gym.')}>
     <Row icon="plate" iconTint="var(--orange)" title={t('Plates')} subtitle={plateSummary} accessory="chevron" onClick={() => plateInventorySheet()} />
     <Row icon="dumbbell" iconTint="var(--teal)" title={t('Dumbbells')} subtitle={dumbbellSummary} accessory="chevron" onClick={() => dumbbellInventorySheet()} />
     <Row icon="barbell" iconTint="var(--blue)" title={t('Your bars')} subtitle={barSummary} accessory="chevron" onClick={() => barDefaultsSheet()} />
@@ -2093,17 +2050,8 @@ function EquipmentCard({ S, update }) {
     {profiles.length > 0 && <Row icon="kettlebell" iconTint="var(--acc)" title={t('Filter by equipment')}>
       <Switch checked={!!S.equipFilterOn} onChange={v => update(s => { s.equipFilterOn = v })} />
     </Row>}
-    {profiles.map(p => (
-      <Row key={p.id} icon="house" iconTint="var(--teal)" title={p.name}
-        subtitle={profileLine(p)} accessory="chevron"
-        onClick={() => equipmentProfileSheet(p)}>
-        <button className="iconbtn" aria-label={t('Delete {0}', said(p.name))} onClick={ev => { ev.stopPropagation(); remove(p) }}><Icon name="trash" /></button>
-      </Row>
-    ))}
-    <Row icon="plus" iconTint="var(--acc)" title={t('Add equipment profile')} accessory="chevron" onClick={() => equipmentProfileSheet(null)} />
+    <Row icon={PAGES.gyms.icon} iconTint={PAGES.gyms.tint} title={t('Gyms')} value={gym ? gymLabel(gym) : ''} accessory="chevron" onClick={() => open('gyms')} />
   </Section>
-  {!profiles.length && <p className="sect-f">{t('Train in more than one place? Add a profile for each gym and each keeps its own plates, dumbbells and bars.')}</p>}
-  </>
 }
 
 // The account's id, small and one tap to copy (#219). It is what an admin puts in ADMIN_UIDS,

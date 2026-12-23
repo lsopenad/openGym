@@ -77,7 +77,7 @@ export default function CoachIntake() {
   const [busy, setBusy] = useState(false)
   const [p, setP] = useState(() => ({
     goal: null, experience: null, daysPerWeek: 3, preferredDays: defaultTrainingDays(3),
-    // A home gym already set up under Settings → Equipment is the best first guess here.
+    // A home gym already set up under Settings → Gyms is the best first guess here.
     sessionMin: 60, equipment: (activeProfile(S)?.equipment || []).filter(e => EQUIPMENT.includes(e)), limitations: '', likes: '', dislikes: '', notes: '',
     ...(S.coach?.profile || {})
   }))

@@ -23,7 +23,7 @@
 //
 // An exercise that is not split reads everything, exactly as before; nothing here runs for it.
 //
-// Settings → Equipment can split every machine and cable at once (S.splitMachines, #2014). An
+// Settings → Gyms can split every machine and cable at once (S.splitMachines, #2014). An
 // exercise's own switch still decides for that exercise, on or off.
 import { EXIDX } from './exercises.ts'
 import { MACHINE_EQ, NO_MACHINE } from './machine-kinds.js'

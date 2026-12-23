@@ -691,7 +691,7 @@ export function build(S, opts = {}) {
     const rot = rotationOf(S);
     if (rot) p.rotation = rot;
   }
-  // Someone who set up a home gym under Settings → Equipment and left the Coach's own equipment
+  // Someone who set up a home gym under Settings → Gyms and left the Coach's own equipment
   // question empty was handed the whole catalogue, leverage machines and all. The profile they
   // are filtering the app with is the better answer than "everything".
   if (p.coachProfile && !p.coachProfile.equipment.length) {

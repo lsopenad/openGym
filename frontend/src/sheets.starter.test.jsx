@@ -129,7 +129,7 @@ describe('starter plan chooser, fitted to equipment', () => {
     starterPlanSheet()
     const host = renderTop()
     expect(host.querySelector('.chip')).toBeNull()
-    expect(host.textContent).toContain('Add an equipment profile in Settings')
+    expect(host.textContent).toContain('Add a gym in Settings')
   })
 
   it('loads the plan as written unless a profile is picked', () => {

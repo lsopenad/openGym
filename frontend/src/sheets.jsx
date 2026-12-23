@@ -344,7 +344,7 @@ function StarterPlanChooser({ close }) {
           <button className={'chip nocap' + (!fit ? ' on' : '')} onClick={() => setFitId('')}>{t('As written')}</button>
           {profiles.map(p => <button key={p.id} className={'chip nocap' + (fit?.id === p.id ? ' on' : '')} onClick={() => setFitId(p.id)}>{p.name}</button>)}
         </div>
-      : <div className="small dim" style={{ margin: '0 0 10px' }}>{t('Add an equipment profile in Settings to fit a plan to what you own.')}</div>}
+      : <div className="small dim" style={{ margin: '0 0 10px' }}>{t('Add a gym in Settings to fit a plan to what you own.')}</div>}
     {[starterPlanOptions().filter(o => !AWAY_PLANS.includes(o.id)), starterPlanOptions().filter(o => AWAY_PLANS.includes(o.id))].map((list, gi) => <Fragment key={gi}>
       {gi === 1 && <h4 className="sec" style={{ marginTop: 16 }}>{t('Away from the gym')}</h4>}
       <div className="list">
@@ -1005,7 +1005,7 @@ export const goalSheet = () => ui().openSheet(close => <GoalSheet close={close} 
 /* ============================ per gym (#988) ============================ */
 // Numbers kept per gym for one exercise (lib/gym-split.js): the same cable row is 15 kg at one gym
 // and 10 at the other. Per exercise, not per plan, so it writes straight to S.exGym like the
-// weight unit below. Only with gyms set up (Settings → Equipment): without one there is nothing
+// weight unit below. Only with gyms set up (Settings → Gyms): without one there is nothing
 // to split by. The brand is for the gym the numbers are read for now (the running session's).
 function GymSplitRow({ ex }) {
   const st = useStore(s => s.S)
@@ -2259,7 +2259,7 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
         <div className="grow"><div className="tt">{t('Create your own exercise')}</div><div className="ss">{t('name + body part, and a photo or video if you like')}</div></div><Icon name="plus" className="chev" />
       </div>}
       {remaining.slice(0, shown).map(pickRow)}
-      {f.length === 0 && !special && <div className="empty">{t('No matches. Try another search or equipment profile.')}</div>}
+      {f.length === 0 && !special && <div className="empty">{t('No matches. Try another search or gym.')}</div>}
       {f.length === 0 && bp === '★' && <div className="empty">{t('Nothing picked yet. Add some exercises and they’ll show up here.')}</div>}
       {f.length === 0 && bp === '☆' && <div className="empty">{t('No favourites yet. Tap the star on an exercise to add one.')}</div>}
       {remaining.length <= shown && <GymHiddenLine count={gymHidden} profile={profile} onShowAll={() => setShowAll(true)} />}
@@ -2395,7 +2395,7 @@ export function swapGroupSheet(choose) {
 }
 
 /* ============================ equipment profiles ============================ */
-// Create or edit one profile ("Home", "Gym", ...): a name plus a checklist of what you have.
+// Create or edit one profile ("Home", "Gym", ..., Settings → Gyms): a name plus a checklist of what you have.
 function EquipmentProfileSheet({ profile, close }) {
   const update = useStore(s => s.update)
   const nameRef = useRef(null)
@@ -2434,11 +2434,11 @@ function EquipmentProfileSheet({ profile, close }) {
   }
   const summaryOf = kinds ? machinesSummary(machineFields([...checked], kinds)) : machinesSummary(draft)
   return <>
-    <h3>{profile ? t('Edit profile') : t('New equipment profile')}</h3>
+    <h3>{profile ? t('Your gym') : t('Add a gym')}</h3>
     <div className="muted small" style={{ marginBottom: 14 }}>
       {t('Name it after where you train (like "Home" or "Gym"), then tick what you’ve got there.')}
     </div>
-    <TextField ref={nameRef} defaultValue={profile?.name || ''} placeholder={t('Profile name')} maxLength={40} />
+    <TextField ref={nameRef} defaultValue={profile?.name || ''} placeholder={t('Name')} maxLength={40} />
     <div style={{ height: 12 }} />
     <div className="chips">
       {ALL_EQUIPMENT.filter(k => !MACHINE_EQ.includes(k)).map(k => (

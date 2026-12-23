@@ -1,6 +1,6 @@
 // Equipment per gym (#808): the plates, dumbbells, bars and machine stacks of each equipment profile.
 //
-// An equipment profile ("Home", "Big gym", Settings → Equipment) has always said which kinds of kit
+// An equipment profile ("Home", "Big gym", Settings → Gyms) has always said which kinds of kit
 // a place has. Since 1.4.4 it also keeps that place's inventories, in the same shapes the settings
 // had before (lib/plates.js, lib/dumbbells.js, lib/bar.js), as fields of the profile entry:
 //
