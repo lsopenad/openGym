@@ -20,7 +20,7 @@ function mount(patch = {}) {
   const S = clone(DEF)
   Object.assign(S, { unit: 'kg', sex: 'male' }, patch)
   const wo = (d, id, w, r) => ({ id: d + id, d, start: new Date(d + 'T17:00:00').getTime(), entries: [{ id, target: { mode: 'reps', sets: 1, reps: r }, sets: [{ w, r, done: true }] }] })
-  S.workouts = [wo('2026-10-01', '0043', 140, 5), wo('2026-10-02', '0025', 100, 5), wo('2026-10-03', '0032', 180, 5), wo('2026-10-04', '0025', 100, 3)]
+  S.workouts = patch.workouts || [wo('2026-10-01', '0043', 140, 5), wo('2026-10-02', '0025', 100, 5), wo('2026-10-03', '0032', 180, 5), wo('2026-10-04', '0025', 100, 3)]
   S.bodyweight = [{ d: '2026-10-04', w: 90 }]
   useStore.setState({ S, user: null })
   container = document.createElement('div')
@@ -58,6 +58,17 @@ describe('Tools page', () => {
     expect(range.low).toBeLessThan(range.mid)
     expect(range.high).toBeGreaterThan(range.mid)
     expect(pct.textContent).toContain(`The formulas say ${range.low}–${range.high} kg.`)
+  })
+  it('takes the 1RM of a machine kept per gym from the gym you are at (#2014)', () => {
+    const row = (d, gym, w) => ({ id: d, d, start: new Date(d + 'T17:00:00').getTime(), gym: { id: gym, name: gym }, entries: [{ id: '0160', target: { mode: 'reps', sets: 1, reps: 5 }, sets: [{ w, r: 5, done: true }] }] })
+    const at = activeEquipId => {
+      mount({ splitMachines: true, activeEquipId, equipProfiles: [{ id: 'a', name: 'A', equipment: [] }, { id: 'b', name: 'B', equipment: [] }], workouts: [row('2026-10-01', 'a', 20), row('2026-10-02', 'b', 70)] })
+      const text = container.querySelector('[aria-labelledby="tools-pct"]').textContent
+      act(() => root.unmount()); container.remove(); root = null
+      return text
+    }
+    expect(at('a')).toContain('from 20 kg × 5')
+    expect(at('b')).toContain('from 70 kg × 5')
   })
   it('works out a pace', () => {
     mount()

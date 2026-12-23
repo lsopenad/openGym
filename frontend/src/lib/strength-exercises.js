@@ -13,6 +13,7 @@ import { musclesOf, muscleWeightsOf } from './muscles.ts'
 import { EXIDX } from './exercises.ts'
 import { hasCompletedWork, isWarmupRow } from './workout-model.ts'
 import { exerciseNameFor } from './i18n-core.ts'
+import { progressView } from './gym-split.js'
 
 const round1 = value => Math.round(value * 10) / 10
 
@@ -123,15 +124,16 @@ function representativeEntry(occurrences) {
  * Strength rows for every exercise with an estimate: best estimated 1RM (work sets only,
  * warm-ups excluded), the estimate's date, the exercise's primary muscle, the exercise's
  * OWN decay (from its last done work set), and the expected current 1RM (estimate x decay).
- * Sorted by expected current 1RM, strongest first. Exercises without a usable estimate are
- * omitted - a made-up number is worse than no number.
+ * An exercise kept per gym is estimated from one gym (gym-split.js progressView); training it at
+ * any of them keeps the decay away. Sorted by expected current 1RM, strongest first. Exercises
+ * without a usable estimate are omitted - a made-up number is worse than no number.
  */
 export function strengthExerciseRows(S, now) {
   const workouts = S?.workouts || []
   const ids = [...new Set(workouts.flatMap(w => (w.entries || []).map(e => e.id)))]
   const rows = []
   for (const id of ids) {
-    const best = best1RM(S, id)
+    const best = best1RM(progressView(S, id), id)
     if (!best) continue
     const entry = representativeEntry(entriesWithId(S, id))
     const lastAt = lastWorkSetAt(S, id)

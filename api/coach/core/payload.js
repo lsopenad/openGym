@@ -13,6 +13,7 @@
 import { glyphStr } from './glyphs.js';
 import { LIBRARY, LIB_BY_ID, libraryHas, libraryName, librarySlice, swapSlice, isStretch, MAX_LIBRARY, ownsNoDumbbells, gymMachines } from './library.js';
 import { muscleLoad, gymOf, challengesOf, recordsOf, measurementsOf, healthOf, rotationOf } from './context.js';
+import { atOnePlace, placeNumbers } from './gym-split.js';
 import { shareOf } from './categories.js';
 import { asksForBodyweight, cleanHits } from './routine-library.js';
 
@@ -412,8 +413,10 @@ function aggregates(S, workouts, custom = customOf(S)) {
   const byEx = new Map();
   const planCfg = new Map();
   (S.routines || []).forEach(r => (r.ex || []).forEach(e => planCfg.set(e.id, e)));
+  // An exercise kept per gym at one gym, as the engine counts it (gym-split.js).
+  const comparable = atOnePlace(S, S.workouts);
   (S.workouts || []).forEach(w => (w.entries || []).forEach(en => {
-    if (!en.sets?.some(s => s.done)) return;
+    if (!en.sets?.some(s => s.done) || !comparable(w, en)) return;
     if (!byEx.has(en.id)) byEx.set(en.id, []);
     byEx.get(en.id).push(readSession(en, planCfg.get(en.id)));
   }));
@@ -498,8 +501,11 @@ const targetOf = en => (en.target && typeof en.target === 'object'
   ? { sets: num(en.target.sets), reps: num(en.target.reps), sec: num(en.target.sec), weight: num(en.target.weight) }
   : null);
 
+// Which gym's machine a split exercise was done on, as a number (gym-split.js placeNumbers).
+const placed = place => (place ? { place } : {});
+
 /** One older workout as a summary: what was done, the top set, whether targets were hit. */
-function compactWorkout(w, custom) {
+function compactWorkout(w, custom, places) {
   return {
     d: day(w.d),
     name: word(w.name, NAME_MAX),
@@ -517,6 +523,7 @@ function compactWorkout(w, custom) {
       return {
         id: ident(en.id),
         name: nameOf(en.id, custom),
+        ...placed(places(w, en)),
         done: done.length + '/' + sets.length,
         ...(target ? { target: fmtSet({ w: target.weight, r: target.reps, sec: target.sec }) } : {}),
         ...(top ? { top: fmtSet(top) } : {})
@@ -525,8 +532,8 @@ function compactWorkout(w, custom) {
   };
 }
 
-/** One workout, reduced to what a coach reads. */
-function cleanWorkout(w, custom) {
+/** One workout, reduced to what a coach reads. `running`: the one going on now. */
+function cleanWorkout(w, custom, places, running = false) {
   return {
     d: day(w.d),
     name: word(w.name, NAME_MAX),
@@ -537,6 +544,7 @@ function cleanWorkout(w, custom) {
     entries: entriesOf(w).map(en => ({
       id: ident(en.id),
       name: nameOf(en.id, custom),
+      ...placed(places(w, en, running)),
       target: targetOf(en),
       // A set's own note rides along like the workout's note above (the app's set menu → Note).
       sets: setsOf(en).slice(0, MAX_SETS_PER_ENTRY).map(s => {
@@ -555,10 +563,10 @@ const MAX_SETS_PER_ENTRY = 30;
 const MAX_ENTRIES_TODAY = 40;
 
 /** The session running on the phone as the question is asked, bounded like a logged one. */
-function cleanToday(a, custom) {
+function cleanToday(a, custom, places) {
   if (!a || typeof a !== 'object' || !Array.isArray(a.entries)) return null;
   const w = { ...a, entries: a.entries.filter(en => en && typeof en === 'object').slice(0, MAX_ENTRIES_TODAY), end: null };
-  const out = cleanWorkout(w, custom);
+  const out = cleanWorkout(w, custom, places, true);
   out.minutes = num(a.minutes) ?? null;
   return out;
 }
@@ -638,6 +646,7 @@ export function build(S, opts = {}) {
   const profile = opts.intake || coach.profile || null;
   // The profile's own exercises, resolved for every name below. Built once per payload.
   const custom = customOf(S);
+  const places = placeNumbers(S);
   // The one clock the payload reads, so a test can pin it.
   const now = Number.isFinite(opts.now) ? opts.now : Date.now();
   const p = {
@@ -718,10 +727,11 @@ export function build(S, opts = {}) {
       const all = (S.workouts || []).filter(x => x && x.d);
       const idx = all.indexOf(w);
       const previous = all.slice(0, idx).filter(x => x.name && x.name === w.name).slice(-3);
-      p.session = { id: ident(w.id) || null, ...cleanWorkout(w, custom) };
-      p.previous = previous.map(x => cleanWorkout(x, custom));
+      p.session = { id: ident(w.id) || null, ...cleanWorkout(w, custom, places) };
+      p.previous = previous.map(x => cleanWorkout(x, custom, places));
       const inSession = new Set(entriesOf(w).map(en => ident(en.id)));
-      const agg = aggregates(S, [w], custom);
+      // Its own gym's stalls, not those of the gym they are at while they read this.
+      const agg = aggregates(w.gym?.id != null ? { ...S, active: null, activeEquipId: w.gym.id } : S, [w], custom);
       p.aggregates = { ...agg, exercises: agg.exercises.filter(e => inSession.has(e.id)) };
       // The four weeks before the session. A session whose date does not parse has no "before",
       // and used to throw here instead.
@@ -744,10 +754,10 @@ export function build(S, opts = {}) {
     p.window = {
       from: day(workouts[0]?.d),
       to: day(workouts[workouts.length - 1]?.d),
-      workouts: workouts.map((w, i) => (i >= detailFrom ? cleanWorkout(w, custom) : compactWorkout(w, custom)))
+      workouts: workouts.map((w, i) => (i >= detailFrom ? cleanWorkout(w, custom, places) : compactWorkout(w, custom, places)))
     };
     p.aggregates = aggregates(S, workouts, custom);
-    const today = cleanToday(opts.today, custom);
+    const today = cleanToday(opts.today, custom, places);
     if (today) p.today = today;
     // Four weeks of weigh-ins, typed in or synced from Apple Health / Health Connect (they land in
     // the same S.bodyweight). Without them "what do I weigh?" got "I don't know your weight" while
@@ -769,7 +779,7 @@ export function build(S, opts = {}) {
     // can name exactly which one), the last few sessions for the usual loads, and candidates
     // like the exercise asked about (same muscle first) to swap to. The server never holds the
     // running session; the phone sends it, bounded here like a logged one.
-    const today = cleanToday(opts.today, custom);
+    const today = cleanToday(opts.today, custom, places);
     if (today) today.entries = today.entries.map((en, i) => ({ i, ...en }));
     p.today = today;
     const at = Number.isInteger(opts.focus?.entry) ? opts.focus.entry : -1;
@@ -780,7 +790,7 @@ export function build(S, opts = {}) {
     } : null;
     if (opts.note) p.userNote = String(opts.note).slice(0, MAX_NOTE_CHARS);
     const recent = (S.workouts || []).filter(w => w && w.d).slice(-ADAPT_RECENT);
-    p.window = { workouts: recent.map(x => compactWorkout(x, custom)) };
+    p.window = { workouts: recent.map(x => compactWorkout(x, custom, places)) };
     p.library = swapSlice(S, p.coachProfile?.equipment?.length ? p.coachProfile.equipment : (p.gym?.equipment || []), entry?.id, {
       keep: (today?.entries || []).map(en => en.id), max: 36
     });
@@ -790,7 +800,7 @@ export function build(S, opts = {}) {
     p.window = {
       from: day(workouts[0]?.d),
       to: day(workouts[workouts.length - 1]?.d),
-      workouts: workouts.map((w, i) => (i >= detailFrom ? cleanWorkout(w, custom) : compactWorkout(w, custom)))
+      workouts: workouts.map((w, i) => (i >= detailFrom ? cleanWorkout(w, custom, places) : compactWorkout(w, custom, places)))
     };
     p.aggregates = aggregates(S, workouts, custom);
     p.bodyweight = { goal: num(S.targetW) ?? null, ...dailyOf(S), series: weighIns(S, p.window.from, null) };
@@ -805,8 +815,9 @@ export function build(S, opts = {}) {
     // Creation for a returning user: what they have actually handled, so proposed baselines
     // start from evidence rather than optimism (B2/FR-20).
     const best = {};
+    const comparable = atOnePlace(S, S.workouts);
     (S.workouts || []).forEach(w => (w.entries || []).forEach(en => en.sets?.forEach(s => {
-      if (s.done && s.w > 0 && !isWarmupSet(s)) best[en.id] = Math.max(best[en.id] || 0, s.w);
+      if (s.done && s.w > 0 && !isWarmupSet(s) && comparable(w, en)) best[en.id] = Math.max(best[en.id] || 0, s.w);
     })));
     if (Object.keys(best).length) {
       p.history = {

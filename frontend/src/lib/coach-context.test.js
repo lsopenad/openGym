@@ -15,6 +15,11 @@ describe('the running session the Coach is given', () => {
     expect(today.entries[0]).toEqual({ id: 'legext', extra: true, target: { sets: 3, reps: 10, sec: undefined, weight: undefined }, sets: [{ done: true, warmup: true, w: 45, r: 12 }, { done: true, w: 45, r: 12 }] })
     expect(JSON.stringify(today)).not.toContain('secret')
   })
+  it('says which gym it is at by id, never by name (#2014)', () => {
+    const today = todayForCoach({ active: { ...active, gym: { id: 'g1', name: 'Iron Temple' } } })
+    expect(today.gym).toEqual({ id: 'g1' })
+    expect(JSON.stringify(today)).not.toContain('Iron Temple')
+  })
   it('nothing when there is no session, or it is an edit of a past one', () => {
     expect(todayForCoach({})).toBeNull()
     expect(todayForCoach({ active: { ...active, editingWorkoutId: 'w0' } })).toBeNull()

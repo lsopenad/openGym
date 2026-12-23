@@ -12,6 +12,7 @@ import { best1RM, formulaOf, e1rmSpread } from '../lib/onerm.ts'
 import { lastBW, modeOf } from '../lib/history.ts'
 import { dropGrid } from '../lib/plates.ts'
 import { currentDbLoad } from '../lib/dumbbells.ts'
+import { progressView } from '../lib/gym-split.js'
 import { sexOf } from '../lib/strength-level.js'
 import { lengthUnitOf } from '../lib/measurements.js'
 import { distUnitOf, distLabel } from '../lib/distance.js'
@@ -50,8 +51,8 @@ export default function Tools() {
       if (modeOf({ ...(e.target || {}), id: e.id }) === 'reps') count.set(e.id, (count.get(e.id) || 0) + 1)
     }
     return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id)
-      .map(id => ({ id, best: best1RM(S, id, formula, currentDbLoad(S, id)) })).filter(x => x.best?.est > 0).slice(0, 6)
-  }, [S.workouts, formula]) // eslint-disable-line react-hooks/exhaustive-deps
+      .map(id => ({ id, best: best1RM(progressView(S, id), id, formula, currentDbLoad(S, id)) })).filter(x => x.best?.est > 0).slice(0, 6)
+  }, [S.workouts, S.activeEquipId, S.exGym, S.splitMachines, formula]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const bwEntry = lastBW(S)
   const bwNow = Number(bwEntry?.w) > 0 ? Math.round(Number(bwEntry.w) * 10) / 10 : null
@@ -79,11 +80,12 @@ function LiftChips({ lifts, value, onPick, onOther }) {
   </div>
 }
 
-// Which lift a card works from, and its 1RM: from the log until you type your own.
+// Which lift a card works from, and its 1RM: from the log until you type your own. For one kept per
+// gym from the log at yours: the weight it works out goes on the machine in front of you.
 function useLift(S, lifts) {
   const [id, setId] = useState(lifts[0]?.id || null)
   const [typed, setTyped] = useState(null)
-  const best = useMemo(() => (id ? best1RM(S, id, formulaOf(S), currentDbLoad(S, id)) : null), [S.workouts, id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const best = useMemo(() => (id ? best1RM(progressView(S, id), id, formulaOf(S), currentDbLoad(S, id)) : null), [S.workouts, S.activeEquipId, S.exGym, S.splitMachines, id]) // eslint-disable-line react-hooks/exhaustive-deps
   const oneRm = typed ?? (best?.est || 100)
   const pick = next => { setId(next); setTyped(null) }
   const other = () => { const p = exercisePicker(ex => { pick(ex.id); p.close() }, { title: t('Pick a lift') }) }

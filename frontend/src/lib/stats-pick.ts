@@ -13,10 +13,12 @@ export interface StatsPick {
   basis: 'e1rm' | 'top'
   /** Days back for the chart, 0 for All. */
   range: number
+  /** The gym picked for exercise `id` (a place key of lib/gym-split.js, or 'all'), null for yours. */
+  gym: { id: string, key: string } | null
 }
 
 const RANGES = [0, 30, 90, 365]
-const DEFAULTS: StatsPick = { id: null, metric: 'top', basis: 'e1rm', range: 0 }
+const DEFAULTS: StatsPick = { id: null, metric: 'top', basis: 'e1rm', range: 0, gym: null }
 
 export const useStatsPick = create<StatsPick & {
   pick: (patch: Partial<StatsPick>) => void
@@ -28,6 +30,7 @@ export const useStatsPick = create<StatsPick & {
     metric: typeof patch.metric === 'string' && patch.metric ? patch.metric : s.metric,
     basis: patch.basis === 'e1rm' || patch.basis === 'top' ? patch.basis : s.basis,
     range: typeof patch.range === 'number' && RANGES.includes(patch.range) ? patch.range : s.range,
+    gym: patch.gym === null || (typeof patch.gym?.id === 'string' && typeof patch.gym.key === 'string') ? patch.gym : s.gym,
   })),
   reset: () => set({ ...DEFAULTS }),
 }))

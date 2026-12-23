@@ -18,6 +18,8 @@ export function todayForCoach(S, now = Date.now()) {
   return {
     d: a.d || null,
     name: a.name || null,
+    // Which gym's machines these are (api/coach/core/gym-split.js). Its id only: the name stays here.
+    ...(a.gym?.id != null ? { gym: { id: a.gym.id } } : {}),
     minutes: a.start ? Math.max(0, Math.round((now - a.start) / 60000)) : null,
     ...(Number.isInteger(a.cur) ? { current: a.cur } : {}),
     entries: a.entries.filter(Boolean).map(e => ({

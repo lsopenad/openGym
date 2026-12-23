@@ -27,6 +27,7 @@
 // exercise's own switch still decides for that exercise, on or off.
 import { EXIDX } from './exercises.ts'
 import { MACHINE_EQ, NO_MACHINE } from './machine-kinds.js'
+import { hasCompletedWork } from './workout-model.ts'
 
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
 export const BRAND_MAX = 40
@@ -102,6 +103,8 @@ export function matchesContext(entryCtx, ctx) {
   if (entryCtx.brand && ctx.brand) return sameBrand(entryCtx.brand, ctx.brand)
   return entryCtx.gym != null && entryCtx.gym === ctx.gym
 }
+// An exercise skipped at a gym says nothing about it.
+const isDone = en => (en.sets || []).some(hasCompletedWork)
 const unlabelled = c => c.gym == null && !c.brand
 
 // One view per (workouts list, exercise, place): the readers ask many times per render.
@@ -149,6 +152,35 @@ export function recordView(S, exId, at) {
   return V === S || done(V) || !done(S) ? V : null
 }
 
+/**
+ * Where the progress of a split exercise is read (a chart, the strength list, the report, the Coach):
+ * `{ at, key }`, the place it is done at now when it has a session there, else the last one it was
+ * done at, since a chart with nothing in it helps nobody. `key` is that place in a chooser
+ * (placeKey), null while no session has a gym. Null for an exercise that is not split.
+ * api/coach/core/gym-split.js holds a copy for the Coach.
+ */
+export function progressPlace(S, exId) {
+  if (!isGymSplit(S, exId)) return null
+  const ctx = contextOf(S, exId)
+  const ws = Array.isArray(S.workouts) ? S.workouts : []
+  let last = null
+  for (let i = ws.length - 1; i >= 0; i--) for (const en of ws[i]?.entries || []) {
+    if (!en || en.id !== exId || !isDone(en)) continue
+    const at = entryContext(ws[i], en), key = placeKey(ws[i], en)
+    if (matchesContext(at, ctx)) return { at: ctx, key }
+    if (!last && key) last = { at, key }
+  }
+  return last || { at: ctx, key: null }
+}
+
+/** S with only the sessions of `exId` that compare: those at progressPlace, or at place `key` (placesOf). */
+export function progressView(S, exId, key) {
+  const now = progressPlace(S, exId)
+  if (!now) return S
+  if (key && key !== now.key && placesOf(S, exId).some(p => p.key === key)) return onlyPlace(S, exId, key)
+  return gymSplitView(S, exId, now.at)
+}
+
 /** The line a split exercise shows in a workout: "Big gym · Life Fitness", or '' when not split. */
 export function splitLabel(S, exId, gymName) {
   if (!isGymSplit(S, exId)) return ''
@@ -172,7 +204,7 @@ export function placesOf(S, exId) {
   for (let i = ws.length - 1; i >= 0; i--) {
     const w = ws[i]
     for (const en of w?.entries || []) {
-      if (!en || en.id !== exId) continue
+      if (!en || en.id !== exId || !isDone(en)) continue
       const key = placeKey(w, en)
       if (!key) continue
       const got = out.get(key)

@@ -15,10 +15,12 @@ import { isWarmupRow } from './workout-model.ts'
 import { loadOfWorkouts, rankOf, MUSCLE_NAME } from './muscles.ts'
 import { e1rmSeries, bestSetOf, formulaOf } from './onerm.ts'
 import { isAssisted } from './exercises.ts'
+import { currentDbLoad } from './dumbbells.ts'
 import { weighInAt } from './bodyweight.js'
 import { isoOf, todayISO, weekKey, weekStartOf } from './format.ts'
 import { activityTotals } from './activities.js'
 import { nutritionSummary } from './sister-nutrition.js'
+import { gymSplitView, progressPlace, placesOf } from './gym-split.js'
 
 const DAY = 86400000
 
@@ -136,6 +138,7 @@ export function calendarOf(workouts, { from, to }, S) {
  */
 export function topLiftsOf(S, workouts, { from, to }, max = 4) {
   const formula = formulaOf(S)
+  const ranged = { ...S, workouts }
   const seen = {}
   for (const w of workouts) {
     for (const e of w.entries || []) {
@@ -151,10 +154,13 @@ export function topLiftsOf(S, workouts, { from, to }, max = 4) {
     .sort((a, b) => b.sessions.size - a.sessions.size || b.top - a.top)
     .slice(0, max)
     .map(({ id }) => {
-      const points = e1rmSeries(S, id, formula).filter(p => p.d >= from && p.d <= to).map(p => ({ d: p.d, t: p.t, y: p.y, w: p.w, r: p.r }))
+      // One gym for an exercise kept per gym: yours, or the last one in the range (gym-split.js).
+      const place = progressPlace(ranged, id)
+      const points = e1rmSeries(place ? gymSplitView(ranged, id, place.at) : S, id, formula, currentDbLoad(S, id)).filter(p => p.d >= from && p.d <= to).map(p => ({ d: p.d, t: p.t, y: p.y, w: p.w, r: p.r }))
       const first = points[0], last = points[points.length - 1]
       const best = points.reduce((b, p) => (!b || p.y > b.y ? p : b), null)
-      return { id, points, best, change: points.length > 1 ? Math.round((last.y - first.y) * 10) / 10 : null }
+      const label = place?.key && placesOf(S, id).find(p => p.key === place.key)?.label
+      return { id, points, best, change: points.length > 1 ? Math.round((last.y - first.y) * 10) / 10 : null, ...(label ? { place: label } : {}) }
     })
 }
 

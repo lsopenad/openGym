@@ -14,6 +14,7 @@
  * No clock is read: `now` is handed in (epoch ms), so the server, the phone and the tests agree.
  */
 import { LIB_BY_ID } from './library.js';
+import { atOnePlace } from './gym-split.js';
 
 const DAY = 86400000;
 const iso = ms => new Date(ms).toISOString().slice(0, 10);
@@ -124,17 +125,19 @@ const r1 = v => Math.round(v * 10) / 10;
 /**
  * Estimated one-rep maxes of the most trained loaded lifts over the last 12 weeks: the best ever
  * logged, the best of the last 4 weeks and of the 8 weeks before, so "am I getting stronger?"
- * has numbers. `{ id, name, best, bestOn, recent, before, trendPct }`, at most MAX_RECORDS.
+ * has numbers. `{ id, name, best, bestOn, recent, before, trendPct }`, at most MAX_RECORDS. An
+ * exercise kept per gym is read at one of them (gym-split.js): another machine is no trend.
  */
 export function recordsOf(S, now) {
   const t = Number.isFinite(now) ? now : Date.now();
   const recentFrom = iso(t - 28 * DAY), windowFrom = iso(t - 84 * DAY);
   const by = new Map();
+  const comparable = atOnePlace(S, list(S?.workouts).filter(w => typeof w?.d === 'string' && w.d.slice(0, 10) >= windowFrom));
   for (const w of list(S?.workouts)) {
     const d = typeof w?.d === 'string' ? w.d.slice(0, 10) : '';
     if (!d) continue;
     for (const en of list(w.entries)) {
-      if (!en || typeof en.id !== 'string') continue;
+      if (!en || typeof en.id !== 'string' || !comparable(w, en)) continue;
       let top = 0;
       for (const s of list(en.sets)) if (doneWork(s)) top = Math.max(top, e1rm(fin(s.w), fin(s.r ?? s.reps)));
       if (!(top > 0)) continue;

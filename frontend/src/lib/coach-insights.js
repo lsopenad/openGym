@@ -11,6 +11,7 @@ import { isWarmupRow } from './workout-model.ts'
 import { bestSetOf } from './onerm.ts'
 import { weighInAt } from './bodyweight.js'
 import { exerciseNameFor } from './i18n.js'
+import { isGymSplit, gymSplitView, progressPlace, matchesContext, entryContext } from './gym-split.js'
 
 const median = arr => {
   const a = arr.filter(n => Number.isFinite(n)).sort((x, y) => x - y)
@@ -59,9 +60,17 @@ export function insightsFor(S, win = {}, { topN = 3 } = {}) {
   }
 
   const series = new Map()
+  // An exercise kept per gym is read at one of them: another gym's machine is no trend (gym-split.js).
+  const places = new Map()
+  const compares = (w, en) => {
+    if (!isGymSplit(S, en.id)) return true
+    if (!places.has(en.id)) places.set(en.id, progressPlace({ ...S, workouts: ws }, en.id))
+    const place = places.get(en.id)
+    return place.key == null || matchesContext(entryContext(w, en), place.at)
+  }
   ws.forEach(w => (w.entries || []).forEach(en => {
     const best = bestSetOf(en)
-    if (!best) return
+    if (!best || !compares(w, en)) return
     if (!series.has(en.id)) series.set(en.id, [])
     series.get(en.id).push({ t: workoutAt(w), d: w.d, y: Math.round(best.est * 10) / 10 })
   }))
@@ -82,14 +91,20 @@ export function insightsFor(S, win = {}, { topN = 3 } = {}) {
 
 /**
  * One workout against the last time the same routine was trained: the numbers a debrief
- * card puts above the Coach's words.
+ * card puts above the Coach's words. With an exercise kept per gym in it, the last time at this gym:
+ * the volume and that exercise are another machine's anywhere else. Before the first one here, the
+ * last from before there were gyms stands in, as it does for the exercise.
  */
 export function sessionInsights(S, workout) {
   if (!workout) return null
   const all = (S.workouts || []).filter(w => w && w.d)
   const idx = all.findIndex(w => (workout.id && w.id === workout.id) || (w.d === workout.d && w.start === workout.start))
   const before = (idx >= 0 ? all.slice(0, idx) : all).filter(w => w.name && w.name === workout.name)
-  const prev = before[before.length - 1] || null
+  const last = before[before.length - 1] || null
+  const gymOf = w => w.gym?.id ?? null
+  const split = (workout.entries || []).some(en => en && isGymSplit(S, en.id))
+  const lastAt = gym => before.filter(w => gymOf(w) === gym).at(-1) || null
+  const prev = split ? lastAt(gymOf(workout)) || lastAt(null) : last
   const stat = w => ({
     volume: Math.round(sessionVolume(w, S)),
     sets: (w.entries || []).reduce((n, en) => n + (en.sets || []).filter(s => s.done && !isWarmupRow(s)).length, 0),
@@ -100,7 +115,10 @@ export function sessionInsights(S, workout) {
   const then = prev ? stat(prev) : null
   const lifts = (workout.entries || []).map(en => {
     const best = bestSetOf(en)
-    const pe = prev?.entries?.find(x => x.id === en.id)
+    const same = isGymSplit(S, en.id)
+      ? gymSplitView({ ...S, workouts: before }, en.id, entryContext(workout, en)).workouts.filter(w => (w.entries || []).some(x => x.id === en.id)).at(-1)
+      : last
+    const pe = same?.entries?.find(x => x.id === en.id)
     const pb = pe ? bestSetOf(pe) : null
     return best ? { id: en.id, name: nameOf(S, en.id), est: Math.round(best.est * 10) / 10, w: best.w, r: best.r, prev: pb ? Math.round(pb.est * 10) / 10 : null } : null
   }).filter(Boolean)

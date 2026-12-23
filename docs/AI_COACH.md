@@ -366,6 +366,9 @@ All built in `api/coach/core/context.js` and `payload.js`, by name, bounded, and
 - `muscles`: work sets per target muscle over the last 7 days, the 4-week weekly average, the
   last 72 hours and days since it was trained (weekly volume and recovery);
 - `gym`: the active gym's equipment, plate sizes and dumbbells (sizes, never the gym's name);
+- `place` on a logged exercise kept per gym (Settings → Equipment → Machines and cables per gym):
+  a number that tells one gym's machine from another's, so 20 kg here and 70 there do not read as
+  a jump. Never the gym's name. Stalls, strength trends and working weights read one gym;
 - `challenges`: this month's three goals and which are done;
 - the warm-up choice of every exercise and the warm-up setting (`meta.warmups`);
 - `plan.programmes`: the six most recent programmes and which one runs, in which week;

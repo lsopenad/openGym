@@ -20,6 +20,7 @@ import { bestSetOf, formulaOf } from './onerm.ts'
 import { isCardio } from './exercises.ts'
 import { isWarmupRow } from './workout-model.ts'
 import { rirOf } from './effort.ts'
+import { isGymSplit, placeKey } from './gym-split.js'
 import { formOf, formScore } from './daily-form.js'
 import { sleepHoursOn } from './vitals.js'
 
@@ -51,16 +52,21 @@ export function workoutPerformance(S) {
   for (const w of sorted(S)) {
     const ratios = []
     const seen = new Set()
+    let apart = false
     for (const e of Array.isArray(w.entries) ? w.entries : []) {
       if (!e || typeof e.id !== 'string' || seen.has(e.id) || isCardio(e.id)) continue
       const best = bestSetOf(e, formula)
       if (!best) continue
       seen.add(e.id)
-      const prev = exHist.get(e.id) || []
+      // One kept per gym has a normal at each (lib/gym-split.js).
+      const split = isGymSplit(S, e.id), exKey = split ? e.id + '|' + placeKey(w, e) : e.id
+      if (split) apart = true
+      const prev = exHist.get(exKey) || []
       if (prev.length >= 2) ratios.push(best.est / median(prev))
-      exHist.set(e.id, [...prev, best.est].slice(-LOOKBACK))
+      exHist.set(exKey, [...prev, best.est].slice(-LOOKBACK))
     }
-    const key = [].concat(w.routineIds || w.routineId || []).filter(Boolean).sort().join('+') || 'free'
+    // So has the volume of a routine with such an exercise in it.
+    const key = ([].concat(w.routineIds || w.routineId || []).filter(Boolean).sort().join('+') || 'free') + (apart ? '|' + (w.gym?.id ?? '') : '')
     const vol = sessionVolume(w, S)
     const prevVol = volHist.get(key) || []
     const volume = vol > 0 && prevVol.length >= 2 ? vol / median(prevVol) : null

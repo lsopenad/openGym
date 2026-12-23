@@ -58,6 +58,7 @@ import { tappable } from '../lib/use-sheet-keyboard.js'
 import { isWarmupRow } from '../lib/workout-model.ts'
 import { exView, exUnitOf, shownWeight } from '../lib/ex-unit.js'
 import { isOn } from '../lib/modules.js'
+import { placeKey, placesOf, progressPlace, progressView } from '../lib/gym-split.js'
 import { activityStimuli } from '../lib/activities.js'
 import { isoRun } from '../lib/bidi.js'
 
@@ -72,6 +73,8 @@ const rangeOptions = () => [{ value: 30, label: '1M' }, { value: 90, label: '3M'
 const rangeStart = days => (days ? Date.now() - days * 86400000 : 0)
 // Recent workouts on Overview: three, then History has them all.
 const RECENT_ROWS = 3
+// The progress card's "every gym" pick, next to the place keys of lib/gym-split.js.
+const ALL_GYMS = 'all'
 
 // Which muscles the training in a window actually hit — and, the point of the card,
 // which ones it keeps missing. Shading is relative within the window (lib/muscles.js).
@@ -626,6 +629,8 @@ export default function Stats() {
   const setExMetric = metric => pickEx({ metric })
   const setRelBasis = basis => pickEx({ basis })
   const setExRange = range => pickEx({ range })
+  // The gym picked for the chart of exercise `id`; another exercise opens at yours again.
+  const exGym = useStatsPick(s => s.gym)
   const exFrom = useMemo(() => rangeStart(exRange), [exRange])
   const inExRange = p => p.t >= exFrom
   const now = Date.now()
@@ -695,9 +700,11 @@ export default function Stats() {
   }
   // Cardio is charted and ranked in the profile's speed unit; the sets keep km/h (lib/speed.js).
   const speedUnit = speedUnitOf(S)
-  const currentOf = id => {
-    for (let i = workouts.length - 1; i >= 0; i--) {
-      const data = metricDataOf(workouts[i], id)
+  // One kept per gym by its number at `place`, or at yours (lib/gym-split.js).
+  const currentOf = (id, place) => {
+    const seen = (place === ALL_GYMS ? S : progressView(S, id, place)).workouts
+    for (let i = seen.length - 1; i >= 0; i--) {
+      const data = metricDataOf(seen[i], id)
       if (!data.mode) continue
       const mode = data.mode
       const rows = data.rows
@@ -736,7 +743,22 @@ export default function Stats() {
   // target also contains timed/cardio work. Entries without reps rows use their selected mode.
   // The chosen exercise is charted in its own weight unit when it has one (#657, lib/ex-unit.js):
   // its history read as it sees it. The tiles and totals above stay in the profile's unit.
-  const XS = exView(S, curEx)
+  const XA = exView(S, curEx)
+  // An exercise kept per gym is charted one gym at a time, yours first (lib/gym-split.js): 20 kg on
+  // one machine and 70 on the other is no progress. "All gyms" still draws every session.
+  // Memoised for the chart below, which drops its hover whenever its points change identity.
+  const exPlaces = useMemo(() => {
+    const now = progressPlace(XA, curEx)
+    if (!now?.key) return null
+    const list = placesOf(XA, curEx)
+    // One gym and nothing from before there were any: no choice to make.
+    const older = XA.workouts.some(w => (w.entries || []).some(e => e.id === curEx && !placeKey(w, e)))
+    return { now: now.key, list, choice: list.length > 1 || older }
+  }, [XA, curEx])
+  const exPlace = !exPlaces ? null : exGym?.id === curEx && (exGym.key === ALL_GYMS || exPlaces.list.some(p => p.key === exGym.key)) ? exGym.key : exPlaces.now
+  // Its row says what its chart shows; the list stays in the order of your own gym.
+  if (exPlace) exCurrent[curEx] = currentOf(curEx, exPlace)
+  const XS = useMemo(() => (exPlace === ALL_GYMS ? XA : progressView(XA, curEx, exPlace)), [XA, curEx, exPlace])
   const xw = XS.workouts
   const curMode = curEx ? (() => {
     for (let i = xw.length - 1; i >= 0; i--) {
@@ -987,6 +1009,8 @@ export default function Stats() {
           <SelectRow title={t('Exercise')} sheetTitle={t('Exercise progress')} value={curEx} onChange={setExId} stackedValue
             options={exOrder.map(id => ({ value: id, label: exLabel(id) + (exCurrent[id].mx ? ' · ' + fmtNum(exCurrent[id].shown ?? exCurrent[id].mx) + ' ' + exCurrent[id].unit : '') }))}
             search={exSearch} />
+          {exPlaces?.choice && <SelectRow title={t('Gym')} value={exPlace} onChange={key => pickEx({ gym: key === exPlaces.now ? null : { id: curEx, key } })}
+            options={[...exPlaces.list.map(p => ({ value: p.key, label: p.label || t('My gym') })), { value: ALL_GYMS, label: t('All gyms') }]} />}
           {exOpts.length > 1 && <SelectRow title={t('Chart')} value={exMetricValue} onChange={pickMetric} options={exOpts} />}
           <MultiSelectRow title={t('Key lifts')} className="key-lifts-row" values={keyLifts} onToggle={toggleKey}
             options={exOrder.map(id => ({ value: id, label: exLabel(id) }))} search={exSearch}

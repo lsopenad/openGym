@@ -22,6 +22,16 @@ describe('stats-pick', () => {
     expect(get()).toMatchObject({ range: 90, basis: 'top' })
   })
 
+  it('keeps the gym picked for an exercise, and lets go of it (#2014)', () => {
+    get().pick({ gym: { id: '0160', key: 'g:b' } })
+    get().pick({ metric: 'e1rm' })
+    expect(get().gym).toEqual({ id: '0160', key: 'g:b' })
+    get().pick({ gym: 'nope' })
+    expect(get().gym).toEqual({ id: '0160', key: 'g:b' })
+    get().pick({ gym: null })
+    expect(get().gym).toBeNull()
+  })
+
   it('reset restores the defaults', () => {
     get().pick({ id: 'x', metric: 'sets', basis: 'top', range: 365 })
     get().reset()
