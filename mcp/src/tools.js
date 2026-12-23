@@ -20,7 +20,7 @@ import {
   bestSetOf, best1RM, e1rmSeries, estimate1RMRange, formulaOf, FORMULAS, DEFAULT_FORMULA, REP_CAP
 } from '../../frontend/src/lib/onerm.ts'
 import { isTmPolicy, tmParams, tmIn } from '../../frontend/src/lib/training-max.ts'
-import { isGymSplit } from '../../frontend/src/lib/gym-split.js'
+import { isGymSplit, progressPlace, progressView, placesOf, matchesContext, entryContext } from '../../frontend/src/lib/gym-split.js'
 import { isBackoff, backoffPctOf, backoffRepsOf } from '../../frontend/src/lib/backoff.js'
 import { failureSetsOf } from '../../frontend/src/lib/failure-selection.ts'
 import { routineNoteOf } from '../../frontend/src/lib/routine-note.ts'
@@ -136,18 +136,30 @@ function rangeOf(best, formula) {
   return { low: Math.min(range.low, best.est), high: Math.max(range.high, best.est) }
 }
 
+// An exercise kept per gym (#2014) is read at one gym, as the app's own charts do (gym-split.js):
+// another gym's machine is no record. `gym` says which, or the brand it is kept by.
+function placeFor(S, id) {
+  const place = progressPlace(S, id)
+  const label = place?.key && placesOf(S, id).find(p => p.key === place.key)?.label
+  return { place, said: label ? { gym: label } : {} }
+}
+
 function prTable(S, formula) {
   const byId = new Map()
+  const places = new Map()
+  const placed = id => { if (!places.has(id)) places.set(id, placeFor(S, id)); return places.get(id) }
   for (const w of (S.workouts || [])) {
     for (const e of (w.entries || [])) {
       const best = bestSetOf(e, formula)
       if (!best) continue
+      const { place, said } = placed(e.id)
+      if (place?.key && !matchesContext(entryContext(w, e), place.at)) continue
       const prev = byId.get(e.id)
       if (!prev || best.est > prev.est) {
         const ex = exerciseOf(e.id, S)
         // exId as well as exName: the consumer needs an id, not a name — exOr() treats any
         // string as both, so passing exName where exId belongs would silently "work" wrong.
-        byId.set(e.id, { exId: e.id, exName: ex.n, bp: ex.bp || null, est: best.est, ...rangeOf(best, formula), w: best.w, r: best.r, date: w.d })
+        byId.set(e.id, { exId: e.id, exName: ex.n, bp: ex.bp || null, est: best.est, ...rangeOf(best, formula), w: best.w, r: best.r, date: w.d, ...said })
       }
     }
   }
@@ -663,8 +675,9 @@ export const estimate1rm = {
     return withCustomsIndexed(S, () => {
       if (exercise_id) {
         const ex = exerciseOf(exercise_id, S)
-        const best = best1RM(S, exercise_id, f)
-        const series = e1rmSeries(S, exercise_id, f)
+        const seen = progressView(S, exercise_id)
+        const best = best1RM(seen, exercise_id, f)
+        const series = e1rmSeries(seen, exercise_id, f)
         // A null best has two very different causes: never trained, or trained only above the
         // rep cap. Without saying which, an exercise logged for years at 15 reps reads as "no
         // records for calf raise" — a confident statement about the opposite of the truth.
@@ -678,6 +691,7 @@ export const estimate1rm = {
         // w/r (not weight/reps) matches pr_table and entry-view — every set in the API surface uses the same couple.
         return {
           exercise: { id: exercise_id, name: ex.n, body_part: ex.bp || null, ...(unknown ? { unknown: true } : {}) },
+          ...placeFor(S, exercise_id).said,
           formula: f,
           formula_note: t('estimate_note', { formula: f, cap: REP_CAP }),
           best: best ? { est: best.est, ...rangeOf(best, f), w: best.w, r: best.r, date: best.d } : null,

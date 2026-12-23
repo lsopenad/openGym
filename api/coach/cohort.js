@@ -16,6 +16,7 @@
 import * as cfgStore from './config.js';
 import { readState, listUserIds, isSharing } from './jobs.js';
 import { libraryHas, libraryName } from './core/library.js';
+import { atOnePlace } from './core/gym-split.js';
 
 export const MIN_PEOPLE = 3;
 export const MAX_EXERCISES = 12;
@@ -54,8 +55,10 @@ function participant(S) {
   const workouts = (S.workouts || []).filter(w => w && w.d && w.d >= since);
   if (!workouts.length) return null;
   const best = {};
+  // An exercise kept per gym at one gym, like the person's own records (core/gym-split.js).
+  const comparable = atOnePlace(S, workouts);
   workouts.forEach(w => (w.entries || []).forEach(en => {
-    if (!libraryHas(en?.id)) return;
+    if (!libraryHas(en?.id) || !comparable(w, en)) return;
     (en.sets || []).forEach(s => {
       if (!s.done || isWarmup(s) || !(s.w > 0) || !(s.r > 0)) return;
       const est = epley(s.w * toKg, s.r);

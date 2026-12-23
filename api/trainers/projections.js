@@ -11,6 +11,7 @@
 import { dayPick, effectiveRoutineId } from '../queue.js';
 import { excusedOn } from '../nudge.js';
 import { streakWalk, weekStartOf } from '../coach/core/streak.js';
+import { atOnePlace } from '../coach/core/gym-split.js';
 
 const DAY = 86400000;
 const records = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && !Array.isArray(x)) : []);
@@ -177,12 +178,15 @@ function stats(S, levels, today, weeks = 8) {
   if (!on(levels, 'workouts')) for (const r of rows) delete r.volume;
   const out = { weeks: rows };
   if (on(levels, 'workouts')) {
-    // Best estimated 1RM per exercise in the last 120 days against the 120 before.
+    // Best estimated 1RM per exercise in the last 120 days against the 120 before. An exercise kept
+    // per gym at one gym, theirs or the last one in these 120 days: another machine is no progress.
     const best = new Map();
     const cut = addDays(today, -120), cut2 = addDays(today, -240);
+    const comparable = atOnePlace(S, ws.filter(w => w.d >= cut).reverse());
     for (const w of ws) {
       if (w.d < cut2) continue;
       for (const e of entriesOf(w)) {
+        if (!comparable(w, e)) continue;
         for (const s of e.sets) {
           if (isWarm(s) || !s.done) continue;
           const v = e1rm(num(s.w), num(s.r));

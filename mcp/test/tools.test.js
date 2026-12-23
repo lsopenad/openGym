@@ -785,6 +785,31 @@ describe('estimate_1rm', () => {
     expect(row.r).toBe(one.best.r)
   })
 
+  // 20 kg on one gym's cable row and 70 on the other's is two machines (#2014), so the app reads an
+  // exercise kept per gym at one gym. The answer says which, or "best ever" would leave one out unsaid.
+  test('an exercise kept per gym is read at one gym, and named', () => {
+    const ROW = '0160'
+    const at = (d, gym, w) => ({
+      id: 'w' + d, d, start: Date.parse(d + 'T10:00:00'), end: Date.parse(d + 'T11:00:00'), name: 'Pull', gym: { id: gym, name: 'Gym ' + gym },
+      entries: [{ id: ROW, target: { sets: 1, reps: 5 }, sets: [{ w, r: 5, done: true }] }, { id: '0025', target: { sets: 1, reps: 5 }, sets: [{ w: 60, r: 5, done: true }] }]
+    })
+    Object.assign(S, {
+      splitMachines: true, activeEquipId: 'a', equipProfiles: [{ id: 'a', name: 'Gym a', equipment: [] }, { id: 'b', name: 'Gym b', equipment: [] }],
+      workouts: [at('2026-07-01', 'a', 20), at('2026-07-03', 'b', 70), at('2026-07-06', 'a', 22), at('2026-07-08', 'b', 72)]
+    })
+    _seedStateForTests(S)
+    const one = call('estimate_1rm', { exercise_id: ROW })
+    expect(one.gym).toBe('Gym a')
+    expect(one.best.w).toBe(22)
+    expect(one.trend.map(p => p.w)).toEqual([20, 22])
+    const table = call('estimate_1rm', {}).pr_table
+    expect(table.find(p => p.exId === ROW)).toMatchObject({ w: 22, gym: 'Gym a' })
+    expect(table.find(p => p.exId === '0025')).not.toHaveProperty('gym')
+    _seedStateForTests({ ...S, splitMachines: false })
+    expect(call('estimate_1rm', { exercise_id: ROW }).best.w).toBe(72)
+    expect(call('estimate_1rm', { exercise_id: ROW })).not.toHaveProperty('gym')
+  })
+
   // The app keeps an assistance machine out of the estimate, the curve and the strength list
   // (bestSetOf, issue #232): the load is the help you were given, so Epley on it would rise as
   // you got weaker and call that a record. The PR table scanned the rows itself and listed it.
